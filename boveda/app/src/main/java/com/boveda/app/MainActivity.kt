@@ -1,0 +1,113 @@
+package com.boveda.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.boveda.app.ui.LockViewModel
+import com.boveda.app.ui.VaultViewModel
+import com.boveda.app.ui.screens.CategoriesScreen
+import com.boveda.app.ui.screens.EditItemScreen
+import com.boveda.app.ui.screens.HomeScreen
+import com.boveda.app.ui.screens.SettingsScreen
+import com.boveda.app.ui.screens.SetupScreen
+import com.boveda.app.ui.screens.UnlockScreen
+import com.boveda.app.ui.theme.BovedaTheme
+
+/**
+ * Única Activity de la app. Es FragmentActivity (y no ComponentActivity)
+ * porque el diálogo de huella (BiometricPrompt) lo necesita.
+ */
+class MainActivity : FragmentActivity() {
+
+    private val lockVm: LockViewModel by viewModels()
+    private val vaultVm: VaultViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Bloquea capturas de pantalla y oculta el contenido en "apps recientes".
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handleShareIntent(intent)
+
+        setContent {
+            BovedaTheme {
+                val state by lockVm.state.collectAsStateWithLifecycle()
+                when (state) {
+                    VaultState.NotSetUp -> SetupScreen(lockVm)
+                    VaultState.Locked -> UnlockScreen(lockVm)
+                    is VaultState.Unlocked -> UnlockedApp()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** Cuando compartes un link desde Chrome, YouTube, etc. */
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            vaultVm.onShared(
+                subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
+                text = intent.getStringExtra(Intent.EXTRA_TEXT),
+            )
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun UnlockedApp() {
+        val nav = rememberNavController()
+        val pendingShare by vaultVm.pendingShare.collectAsStateWithLifecycle()
+
+        // Si llegó un link compartido, abrimos directamente la pantalla para guardarlo.
+        LaunchedEffect(pendingShare) {
+            if (pendingShare != null) nav.navigate("edit?id=0&type=LINK&share=true")
+        }
+
+        NavHost(navController = nav, startDestination = "home") {
+            composable("home") {
+                HomeScreen(
+                    vm = vaultVm,
+                    onOpenItem = { nav.navigate("edit?id=${it.id}&type=${it.type.name}&share=false") },
+                    onAdd = { type -> nav.navigate("edit?id=0&type=${type.name}&share=false") },
+                    onCategories = { nav.navigate("categories") },
+                    onSettings = { nav.navigate("settings") },
+                    onLock = { lockVm.lock() },
+                )
+            }
+            composable(
+                "edit?id={id}&type={type}&share={share}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("type") { type = NavType.StringType; defaultValue = "LINK" },
+                    navArgument("share") { type = NavType.BoolType; defaultValue = false },
+                ),
+            ) { entry ->
+                val args = entry.arguments!!
+                EditItemScreen(
+                    vm = vaultVm,
+                    itemId = args.getLong("id"),
+                    initialType = args.getString("type") ?: "LINK",
+                    fromShare = args.getBoolean("share"),
+                    onDone = { nav.popBackStack() },
+                )
+            }
+            composable("categories") { CategoriesScreen(vaultVm, onBack = { nav.popBackStack() }) }
+            composable("settings") { SettingsScreen(vaultVm, onBack = { nav.popBackStack() }) }
+        }
+    }
+}

@@ -1,0 +1,145 @@
+# Bóveda: cómo funciona por dentro
+
+Esta guía explica la lógica de la app parte por parte, para que puedas entenderla, modificarla y explicarla tú mismo.
+
+---
+
+## 1. La idea en una frase
+
+> Todo lo que guardas va a una base de datos **cifrada**. La llave de esa base de datos está **encerrada** con tu contraseña maestra (y opcionalmente con tu huella). Sin la contraseña o la huella, los datos no son más que bytes sin sentido.
+
+---
+
+## 2. Las tres capas de la app (patrón MVVM)
+
+```
+Pantalla (Compose)  →  ViewModel  →  Repositorio  →  Room / SQLCipher
+     ui/screens          ui/            data/            data/
+```
+
+| Capa | Qué hace | Ejemplo |
+|---|---|---|
+| **Pantalla** | Dibuja y reacciona a toques. No guarda datos. | `HomeScreen.kt` |
+| **ViewModel** | Guarda el estado de la pantalla y decide qué hacer. Sobrevive al girar el teléfono. | `VaultViewModel` |
+| **Repositorio** | Único lugar que habla con la base de datos. | `VaultRepository.kt` |
+| **Room + SQLCipher** | La base de datos real, cifrada. | `AppDatabase.kt` |
+
+**¿Por qué separar así?** Si mañana cambias la base de datos, solo tocas el repositorio; las pantallas ni se enteran. Es el mismo principio de "cada clase con una responsabilidad" que verás en POO.
+
+---
+
+## 3. La seguridad, paso a paso
+
+### 3.1 Dos claves: KEK y DEK
+
+Este es el concepto más importante, así que vamos despacio.
+
+- **DEK** (*Data Encryption Key*): una clave **aleatoria** de 256 bits que cifra la base de datos. Se crea una sola vez.
+- **KEK** (*Key Encryption Key*): una clave que se **calcula** a partir de tu contraseña maestra. Su único trabajo es cifrar ("envolver") la DEK.
+
+```
+contraseña maestra + sal ──PBKDF2──► KEK ──cifra──► DEK ──cifra──► base de datos
+```
+
+**¿Por qué no usar la contraseña directamente para cifrar la base de datos?**
+1. **Cambiar la contraseña sería lento y arriesgado:** habría que volver a cifrar toda la base de datos. Con KEK y DEK solo se vuelve a envolver la DEK, que son 32 bytes (ver `KeyVault.changePassword`).
+2. **La huella puede envolver la misma DEK** con otra llave (la del Keystore). Dos "candados" distintos abren la misma caja.
+
+### 3.2 PBKDF2: convertir una contraseña en una clave
+
+Una contraseña como `MiPerro2026!` no sirve directamente como clave AES: AES necesita exactamente 32 bytes aleatorios. **PBKDF2** transforma la contraseña en 32 bytes, y lo hace **lento a propósito** (600,000 repeticiones de HMAC-SHA256).
+
+- **¿Por qué lento?** Para ti, esperar ~1 segundo al desbloquear no importa. Para un atacante que prueba millones de contraseñas, cada intento cuesta ese mismo segundo. Eso convierte un ataque de horas en uno de siglos.
+- **¿Qué es la sal?** 16 bytes aleatorios que se mezclan con la contraseña. Hacen que dos personas con la misma contraseña obtengan claves distintas, e impiden usar tablas precalculadas (*rainbow tables*). La sal **no es secreta**: se guarda junto a los datos.
+
+Código: `CryptoCore.deriveKey`.
+
+### 3.3 AES-256-GCM: cifrar y detectar alteraciones
+
+GCM es un modo de AES que hace dos cosas a la vez:
+1. **Cifra** (confidencialidad): nadie puede leer los datos.
+2. **Autentica** (integridad): añade una "etiqueta" de 16 bytes. Si alguien cambia un solo bit, o si la clave es incorrecta, el descifrado **falla** en lugar de devolver basura.
+
+Así es como la app sabe que escribiste mal la contraseña: la KEK sale distinta, GCM rechaza la etiqueta y `decrypt` devuelve `null`. **La contraseña nunca se compara con nada guardado, porque no está guardada en ninguna parte.**
+
+Cada cifrado usa un **IV** (vector de inicialización) aleatorio de 12 bytes. Nunca se debe repetir un IV con la misma clave, por eso se genera uno nuevo cada vez.
+
+Código: `CryptoCore.encrypt` y `CryptoCore.decrypt`. Las pruebas que lo verifican están en `app/src/test/.../CryptoTest.kt`.
+
+### 3.4 SQLCipher: cifrar la base de datos completa
+
+Room normalmente guarda todo en un archivo SQLite **legible**. SQLCipher es una versión de SQLite que cifra cada página del archivo con AES-256. Le pasamos la DEK al abrir la base de datos (`AppDatabase.open`).
+
+Ciframos **todo**, no solo las contraseñas, porque los links de tu panel de negocio o de tus cuentas también revelan información.
+
+### 3.5 La huella (Android Keystore)
+
+El **Android Keystore** es una zona protegida del teléfono (muchas veces un chip aparte) donde se crean claves que **nunca salen de ahí**: ni siquiera la app puede leerlas. Solo puede pedirle al Keystore "cifra esto" o "descifra esto".
+
+Creamos una clave con `setUserAuthenticationRequired(true)`: el Keystore **se niega a usarla** hasta que pongas la huella. Con esa clave envolvemos la DEK.
+
+Además, `setInvalidatedByBiometricEnrollment(true)` hace que, si alguien registra una huella nueva en el teléfono, la clave se destruya. Así, alguien que conozca el PIN del teléfono no puede agregar su propia huella para entrar a Bóveda. En ese caso entras con la contraseña maestra y vuelves a activar la huella.
+
+Código: `KeyVault.kt` (sección "Huella") y `BiometricHelper.kt`.
+
+### 3.6 Otras protecciones
+
+| Protección | Dónde está | Por qué |
+|---|---|---|
+| Sin permiso de INTERNET | `AndroidManifest.xml` | Aunque una librería tuviera un fallo, no podría enviar datos fuera. |
+| `FLAG_SECURE` | `MainActivity.onCreate` | Impide capturas de pantalla y oculta la app en "recientes". |
+| `allowBackup=false` | Manifiesto + `data_extraction_rules.xml` | Evita que Android copie los archivos a la nube sin tu control. |
+| Portapapeles temporal | `ClipboardHelper.kt` | Otras apps pueden leer el portapapeles, así que se borra a los 30 s. |
+| Bloqueo automático | `BovedaApp.kt` | Al salir de la app, la DEK se borra de la memoria (`fill(0)`). |
+| Generador con `SecureRandom` | `PasswordGenerator.kt` | `java.util.Random` es predecible; `SecureRandom` no. |
+
+---
+
+## 4. El respaldo (`.boveda`)
+
+Formato del archivo:
+
+```
+"BOVEDA1" | sal (16 bytes) | iteraciones (4 bytes) | IV + datos cifrados
+```
+
+1. Se convierten todos los elementos a JSON (`VaultRepository.exportJson`).
+2. Se deriva una clave nueva con tu contraseña y una sal **nueva**.
+3. Se cifra con AES-GCM.
+
+Al importar se hace lo contrario. Si la contraseña es incorrecta, GCM lo detecta (ver 3.3).
+
+---
+
+## 5. Compartir links desde otras apps
+
+En el manifiesto, `MainActivity` declara un `intent-filter` con `ACTION_SEND` y `text/plain`. Eso hace que Bóveda aparezca en el menú *Compartir* de Chrome, YouTube y otras apps. `MainActivity.handleShareIntent` recibe el texto, `VaultViewModel.onShared` extrae la URL con una expresión regular, y se abre la pantalla de edición con los datos ya llenados.
+
+---
+
+## 6. Ideas para practicar (de fácil a difícil)
+
+1. **Fácil:** agrega una categoría por defecto nueva en `DEFAULT_CATEGORIES` (`Entities.kt`).
+2. **Fácil:** cambia los colores del tema en `ui/theme/Theme.kt`.
+3. **Medio:** ordena la lista alfabéticamente. Pista: la consulta SQL de `ItemDao.observeAll`.
+4. **Medio:** agrega un campo "código 2FA de respaldo" al tipo Contraseña. Tendrás que: agregar la columna en `Item`, subir la `version` de la base de datos y escribir una **migración** de Room.
+5. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
+
+---
+
+## 7. Cómo compilar
+
+```bash
+cd boveda
+./gradlew testDebugUnitTest   # pruebas del cifrado
+./gradlew assembleDebug       # APK de prueba
+./gradlew assembleRelease     # APK final (necesita keystore.properties)
+```
+
+`keystore.properties` (no está en el repo, a propósito):
+```
+storeFile=/ruta/a/boveda-release.jks
+storePassword=...
+keyAlias=boveda
+keyPassword=...
+```

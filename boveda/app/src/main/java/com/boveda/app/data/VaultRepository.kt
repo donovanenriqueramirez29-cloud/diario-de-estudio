@@ -1,0 +1,111 @@
+package com.boveda.app.data
+
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.Flow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Punto único de acceso a los datos. Las pantallas (a través del ViewModel)
+ * nunca hablan directamente con Room: hablan con el repositorio.
+ */
+class VaultRepository(private val db: AppDatabase) {
+
+    private val categoryDao = db.categoryDao()
+    private val itemDao = db.itemDao()
+
+    val categories: Flow<List<Category>> = categoryDao.observeAll()
+    val items: Flow<List<Item>> = itemDao.observeAll()
+
+    suspend fun insertDefaultCategoriesIfEmpty() {
+        if (categoryDao.getAll().isEmpty()) categoryDao.insertAll(DEFAULT_CATEGORIES)
+    }
+
+    suspend fun getItem(id: Long): Item? = itemDao.getById(id)
+
+    suspend fun saveItem(item: Item): Long {
+        val now = System.currentTimeMillis()
+        return if (item.id == 0L) {
+            itemDao.insert(item.copy(createdAt = now, updatedAt = now))
+        } else {
+            itemDao.update(item.copy(updatedAt = now))
+            item.id
+        }
+    }
+
+    suspend fun deleteItem(item: Item) = itemDao.delete(item)
+
+    suspend fun toggleFavorite(item: Item) = itemDao.update(item.copy(favorite = !item.favorite))
+
+    suspend fun addCategory(name: String, emoji: String) {
+        categoryDao.insert(Category(name = name, emoji = emoji, sortOrder = categoryDao.nextSortOrder()))
+    }
+
+    suspend fun updateCategory(category: Category) = categoryDao.update(category)
+
+    suspend fun deleteCategory(category: Category) = categoryDao.delete(category)
+
+    // ---------------------------------------------------------- Respaldo (JSON)
+
+    suspend fun exportJson(): ByteArray {
+        val root = JSONObject()
+        root.put("version", 1)
+        root.put("categories", JSONArray().apply {
+            categoryDao.getAll().forEach { c ->
+                put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder))
+            }
+        })
+        root.put("items", JSONArray().apply {
+            itemDao.getAll().forEach { i ->
+                put(
+                    JSONObject()
+                        .put("type", i.type.name).put("title", i.title).put("url", i.url)
+                        .put("username", i.username).put("password", i.password).put("notes", i.notes)
+                        .put("categoryId", i.categoryId ?: JSONObject.NULL).put("favorite", i.favorite)
+                        .put("createdAt", i.createdAt).put("updatedAt", i.updatedAt)
+                )
+            }
+        })
+        return root.toString().toByteArray(Charsets.UTF_8)
+    }
+
+    /**
+     * Importa un respaldo AGREGANDO sus elementos a los actuales (no borra nada).
+     * Las categorías se emparejan por nombre; si no existe, se crea.
+     * Devuelve cuántos elementos se importaron.
+     */
+    suspend fun importJson(bytes: ByteArray): Int = db.withTransaction {
+        val root = JSONObject(String(bytes, Charsets.UTF_8))
+
+        val existing = categoryDao.getAll().associateBy { it.name.lowercase() }.toMutableMap()
+        val idMap = mutableMapOf<Long, Long>() // id en el respaldo -> id en este teléfono
+        val cats = root.optJSONArray("categories") ?: JSONArray()
+        for (i in 0 until cats.length()) {
+            val c = cats.getJSONObject(i)
+            val name = c.getString("name")
+            val localId = existing[name.lowercase()]?.id ?: categoryDao.insert(
+                Category(name = name, emoji = c.optString("emoji", "📁"), sortOrder = categoryDao.nextSortOrder())
+            ).also { existing[name.lowercase()] = Category(id = it, name = name, emoji = "") }
+            idMap[c.getLong("id")] = localId
+        }
+
+        val arr = root.optJSONArray("items") ?: JSONArray()
+        val items = (0 until arr.length()).map { idx ->
+            val o = arr.getJSONObject(idx)
+            Item(
+                type = runCatching { ItemType.valueOf(o.getString("type")) }.getOrDefault(ItemType.NOTE),
+                title = o.optString("title"),
+                url = o.optString("url"),
+                username = o.optString("username"),
+                password = o.optString("password"),
+                notes = o.optString("notes"),
+                categoryId = if (o.isNull("categoryId")) null else idMap[o.getLong("categoryId")],
+                favorite = o.optBoolean("favorite"),
+                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            )
+        }
+        itemDao.insertAll(items)
+        items.size
+    }
+}
