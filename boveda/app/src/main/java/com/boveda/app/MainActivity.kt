@@ -21,6 +21,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -43,6 +46,7 @@ import com.boveda.app.ui.screens.HomeScreen
 import com.boveda.app.ui.screens.SettingsScreen
 import com.boveda.app.ui.screens.SetupScreen
 import com.boveda.app.ui.screens.UnlockScreen
+import com.boveda.app.ui.screens.WelcomeScreen
 import com.boveda.app.ui.screens.BiometricOfferDialog
 import com.boveda.app.ui.theme.BovedaTheme
 import com.boveda.app.ui.theme.isDark
@@ -65,6 +69,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) handleShareIntent(intent)
 
         val settings = (application as BovedaApp).settings
+        val firstLaunch = savedInstanceState == null
         setContent {
             val accent by settings.accent.collectAsStateWithLifecycle()
             val mode by settings.themeMode.collectAsStateWithLifecycle()
@@ -77,10 +82,20 @@ class MainActivity : FragmentActivity() {
             }
             BovedaTheme(accentArgb = accent, mode = mode) {
                 val state by lockVm.state.collectAsStateWithLifecycle()
-                when (state) {
-                    VaultState.NotSetUp -> SetupScreen(lockVm)
-                    VaultState.Locked -> UnlockScreen(lockVm)
-                    is VaultState.Unlocked -> UnlockedApp()
+                val userName by settings.userName.collectAsStateWithLifecycle()
+                val greeting by settings.greeting.collectAsStateWithLifecycle()
+                // La bienvenida se muestra al ABRIR la app (no al girar la pantalla ni al
+                // volver de segundo plano). rememberSaveable recuerda que ya se mostró.
+                var showWelcome by rememberSaveable { mutableStateOf(firstLaunch && settings.welcomeEnabled.value) }
+
+                if (showWelcome) {
+                    WelcomeScreen(name = userName, greeting = greeting.text, onFinished = { showWelcome = false })
+                } else {
+                    when (state) {
+                        VaultState.NotSetUp -> SetupScreen(lockVm)
+                        VaultState.Locked -> UnlockScreen(lockVm)
+                        is VaultState.Unlocked -> UnlockedApp()
+                    }
                 }
             }
         }

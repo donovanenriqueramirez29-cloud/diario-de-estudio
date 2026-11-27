@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.boveda.app.ACCENT_COLORS
+import com.boveda.app.GreetingWord
 import com.boveda.app.SortOrder
 import com.boveda.app.ThemeMode
 import com.boveda.app.security.BiometricHelper
@@ -77,6 +78,9 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val compact by vm.settings.compact.collectAsStateWithLifecycle()
     val userName by vm.settings.userName.collectAsStateWithLifecycle()
     val currency by vm.settings.currency.collectAsStateWithLifecycle()
+    val greeting by vm.settings.greeting.collectAsStateWithLifecycle()
+    val welcomeEnabled by vm.settings.welcomeEnabled.collectAsStateWithLifecycle()
+    var previewWelcome by remember { mutableStateOf(false) }
 
     // Diálogos
     var askExportPassword by remember { mutableStateOf(false) }
@@ -111,10 +115,40 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
             OutlinedTextField(
                 value = userName,
                 onValueChange = { vm.settings.setUserName(it.take(30)) },
-                label = { Text("Tu nombre (para el saludo)") },
+                label = { Text("Tu nombre (bienvenida y saludo)") },
                 singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
+            Gap(12)
+            Text("Saludo")
+            Gap(6)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                GreetingWord.entries.forEachIndexed { i, g ->
+                    SegmentedButton(
+                        selected = greeting == g,
+                        onClick = { vm.settings.setGreeting(g) },
+                        shape = SegmentedButtonDefaults.itemShape(i, GreetingWord.entries.size),
+                        label = { Text(g.text) },
+                    )
+                }
+            }
+            Gap(8)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Animación de bienvenida")
+                    Text(
+                        "Se muestra al abrir la app",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = welcomeEnabled, onCheckedChange = { vm.settings.setWelcomeEnabled(it) })
+            }
+            OutlinedButton(onClick = { previewWelcome = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("▶  Ver animación")
+            }
             Gap(16)
             Text("Tema")
             Gap(6)
@@ -282,6 +316,16 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 scope.launch { toast(vm.import(uri, pw)) }
             },
         )
+    }
+
+    // Vista previa de la bienvenida a pantalla completa.
+    if (previewWelcome) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { previewWelcome = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            WelcomeScreen(name = userName, greeting = greeting.text, onFinished = { previewWelcome = false })
+        }
     }
 
     if (changingPassword) ChangePasswordDialog(vm, onDismiss = { changingPassword = false }, toast = ::toast)

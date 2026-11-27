@@ -7,6 +7,15 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("Sistema"), DARK("Oscuro"), LIGHT("Claro") }
 
+/** Palabra con la que empieza la bienvenida (para que cada quien elija la suya). */
+enum class GreetingWord(val text: String) { BIENVENIDO("Bienvenido"), BIENVENIDA("Bienvenida"), HOLA("Hola") }
+
+/**
+ * Nombre con el que viene la app de fábrica. Quien la instale verá este
+ * nombre la primera vez, y luego puede cambiarlo en Ajustes → Personalización.
+ */
+const val DEFAULT_USER_NAME = "Donovan Ramírez"
+
 enum class SortOrder(val label: String) { RECENT("Recientes"), ALPHABETICAL("A–Z"), TYPE("Por tipo") }
 
 /** Colores de acento disponibles (ARGB). */
@@ -48,13 +57,25 @@ class AppSettings(context: Context) {
     private val _compact = MutableStateFlow(prefs.getBoolean("compact", false))
     val compact: StateFlow<Boolean> = _compact.asStateFlow()
 
-    private val _userName = MutableStateFlow(prefs.getString("user_name", "") ?: "")
+    // Si nunca se ha guardado un nombre, se usa el de fábrica.
+    private val _userName = MutableStateFlow(prefs.getString("user_name", DEFAULT_USER_NAME) ?: DEFAULT_USER_NAME)
     val userName: StateFlow<String> = _userName.asStateFlow()
 
     private val _currency = MutableStateFlow(prefs.getString("currency", "C$") ?: "C$")
     /** Moneda que se propone al crear una deuda. */
     val currency: StateFlow<String> = _currency.asStateFlow()
 
+    private val _greeting = MutableStateFlow(
+        runCatching { GreetingWord.valueOf(prefs.getString("greeting", null)!!) }.getOrDefault(GreetingWord.BIENVENIDO)
+    )
+    val greeting: StateFlow<GreetingWord> = _greeting.asStateFlow()
+
+    private val _welcomeEnabled = MutableStateFlow(prefs.getBoolean("welcome_enabled", true))
+    /** ¿Mostrar la animación de bienvenida al abrir la app? */
+    val welcomeEnabled: StateFlow<Boolean> = _welcomeEnabled.asStateFlow()
+
+    fun setGreeting(v: GreetingWord) { prefs.edit().putString("greeting", v.name).apply(); _greeting.value = v }
+    fun setWelcomeEnabled(v: Boolean) { prefs.edit().putBoolean("welcome_enabled", v).apply(); _welcomeEnabled.value = v }
     fun setCurrency(v: String) { prefs.edit().putString("currency", v).apply(); _currency.value = v }
     fun setThemeMode(v: ThemeMode) { prefs.edit().putString("theme_mode", v.name).apply(); _themeMode.value = v }
     fun setAccent(v: Int) { prefs.edit().putInt("accent", v).apply(); _accent.value = v }

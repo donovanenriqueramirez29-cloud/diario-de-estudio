@@ -27,8 +27,8 @@ android {
         applicationId = "com.boveda.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
         // Solo procesadores ARM (todos los teléfonos reales). Reduce mucho el tamaño del APK.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
