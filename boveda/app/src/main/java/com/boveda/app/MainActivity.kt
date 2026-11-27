@@ -3,6 +3,8 @@ package com.boveda.app
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import android.graphics.Color as AndroidColor
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -23,7 +25,9 @@ import com.boveda.app.ui.screens.HomeScreen
 import com.boveda.app.ui.screens.SettingsScreen
 import com.boveda.app.ui.screens.SetupScreen
 import com.boveda.app.ui.screens.UnlockScreen
+import com.boveda.app.ui.screens.BiometricOfferDialog
 import com.boveda.app.ui.theme.BovedaTheme
+import com.boveda.app.ui.theme.isDark
 
 /**
  * Única Activity de la app. Es FragmentActivity (y no ComponentActivity)
@@ -41,8 +45,18 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) handleShareIntent(intent)
 
+        val settings = (application as BovedaApp).settings
         setContent {
-            BovedaTheme {
+            val accent by settings.accent.collectAsStateWithLifecycle()
+            val mode by settings.themeMode.collectAsStateWithLifecycle()
+            val dark = isDark(mode)
+            // Íconos de la barra de estado claros u oscuros según el tema elegido.
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            BovedaTheme(accentArgb = accent, mode = mode) {
                 val state by lockVm.state.collectAsStateWithLifecycle()
                 when (state) {
                     VaultState.NotSetUp -> SetupScreen(lockVm)
@@ -77,6 +91,9 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(pendingShare) {
             if (pendingShare != null) nav.navigate("edit?id=0&type=LINK&share=true")
         }
+
+        // La primera vez que entras (si tu teléfono tiene huella), te ofrecemos activarla.
+        BiometricOfferDialog(vaultVm)
 
         NavHost(navController = nav, startDestination = "home") {
             composable("home") {

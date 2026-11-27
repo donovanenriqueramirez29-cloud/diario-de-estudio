@@ -117,7 +117,40 @@ En el manifiesto, `MainActivity` declara un `intent-filter` con `ACTION_SEND` y 
 
 ---
 
-## 6. Ideas para practicar (de fácil a difícil)
+## 6. Versión 1.1: migraciones y preferencias
+
+### 6.1 Migración de base de datos (1 → 2)
+
+En la versión 1.1 las categorías tienen **color**, así que la tabla `categories` necesita una columna nueva. Pero tu teléfono ya tiene una base de datos con la estructura vieja. Hay dos opciones:
+
+- ❌ Borrarla y crearla de nuevo, y perderías todo.
+- ✅ **Migrarla**: decirle a Room exactamente cómo transformar la versión 1 en la 2.
+
+```kotlin
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE categories ADD COLUMN color INTEGER NOT NULL DEFAULT 0")
+    }
+}
+```
+
+Al abrir la base de datos, Room compara la versión guardada (1) con la del código (2) y ejecuta la migración. Después **verifica** que la tabla resultante sea idéntica a la que describe la entidad `Category`. Por eso la entidad lleva `@ColumnInfo(defaultValue = "0")`: debe coincidir con el `DEFAULT 0` del SQL. Los archivos `app/schemas/.../1.json` y `2.json` guardan cómo era cada versión.
+
+**Regla:** cada vez que cambies una entidad, sube `version` en `@Database` y escribe su migración.
+
+### 6.2 Preferencias que se actualizan solas
+
+`AppSettings.kt` guarda el tema, el color de acento, el orden y la vista compacta en `SharedPreferences` (no van cifradas porque no son secretas). Cada una es un `StateFlow`: cuando cambias el color en Ajustes, `MainActivity` lo está "observando" y vuelve a dibujar todo con el nuevo tema al instante.
+
+El tema completo se genera a partir de **un solo color** con `lerp` (mezcla de colores), en `ui/theme/Theme.kt`.
+
+### 6.3 Pedir la huella en el momento correcto
+
+`UnlockScreen` usa `repeatOnLifecycle(RESUMED)` para pedir la huella solo cuando la pantalla está realmente visible. Si se pidiera con la app en segundo plano, Android ignoraría el diálogo.
+
+---
+
+## 7. Ideas para practicar (de fácil a difícil)
 
 1. **Fácil:** agrega una categoría por defecto nueva en `DEFAULT_CATEGORIES` (`Entities.kt`).
 2. **Fácil:** cambia los colores del tema en `ui/theme/Theme.kt`.
@@ -127,7 +160,7 @@ En el manifiesto, `MainActivity` declara un `intent-filter` con `ACTION_SEND` y 
 
 ---
 
-## 7. Cómo compilar
+## 8. Cómo compilar
 
 ```bash
 cd boveda

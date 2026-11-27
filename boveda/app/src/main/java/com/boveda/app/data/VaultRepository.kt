@@ -37,8 +37,8 @@ class VaultRepository(private val db: AppDatabase) {
 
     suspend fun toggleFavorite(item: Item) = itemDao.update(item.copy(favorite = !item.favorite))
 
-    suspend fun addCategory(name: String, emoji: String) {
-        categoryDao.insert(Category(name = name, emoji = emoji, sortOrder = categoryDao.nextSortOrder()))
+    suspend fun addCategory(name: String, emoji: String, color: Int) {
+        categoryDao.insert(Category(name = name, emoji = emoji, color = color, sortOrder = categoryDao.nextSortOrder()))
     }
 
     suspend fun updateCategory(category: Category) = categoryDao.update(category)
@@ -52,7 +52,7 @@ class VaultRepository(private val db: AppDatabase) {
         root.put("version", 1)
         root.put("categories", JSONArray().apply {
             categoryDao.getAll().forEach { c ->
-                put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder))
+                put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder).put("color", c.color))
             }
         })
         root.put("items", JSONArray().apply {
@@ -84,7 +84,10 @@ class VaultRepository(private val db: AppDatabase) {
             val c = cats.getJSONObject(i)
             val name = c.getString("name")
             val localId = existing[name.lowercase()]?.id ?: categoryDao.insert(
-                Category(name = name, emoji = c.optString("emoji", "📁"), sortOrder = categoryDao.nextSortOrder())
+                Category(
+                    name = name, emoji = c.optString("emoji", "📁"), color = c.optInt("color", 0),
+                    sortOrder = categoryDao.nextSortOrder(),
+                )
             ).also { existing[name.lowercase()] = Category(id = it, name = name, emoji = "") }
             idMap[c.getLong("id")] = localId
         }

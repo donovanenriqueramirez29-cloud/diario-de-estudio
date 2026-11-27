@@ -12,6 +12,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
  */
 class BovedaApp : Application() {
 
+    lateinit var settings: AppSettings
+        private set
     lateinit var vault: Vault
         private set
 
@@ -19,7 +21,8 @@ class BovedaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        vault = Vault(this)
+        settings = AppSettings(this)
+        vault = Vault(this, settings)
 
         // ProcessLifecycleOwner avisa cuando TODA la app pasa a segundo plano y vuelve.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {

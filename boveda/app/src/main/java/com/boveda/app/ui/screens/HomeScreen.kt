@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,8 @@ fun HomeScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val userName by vm.settings.userName.collectAsStateWithLifecycle()
+    val compact by vm.settings.compact.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val categoryById = remember(categories) { categories.associateBy { it.id } }
 
@@ -84,7 +87,17 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("🔐 Bóveda", fontWeight = FontWeight.Bold) },
+                title = {
+                    Column {
+                        Text("🔐 Bóveda", fontWeight = FontWeight.Bold)
+                        if (userName.isNotBlank()) {
+                            Text(
+                                "Hola, $userName 👋", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                },
                 actions = {
                     IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Bloquear") }
                     Box {
@@ -136,7 +149,7 @@ fun HomeScreen(
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
                 ) {
                     items(items, key = { it.id }) { item ->
                         ItemCard(
@@ -145,6 +158,7 @@ fun HomeScreen(
                             onClick = { onOpenItem(item) },
                             onToggleFavorite = { vm.toggleFavorite(item) },
                             context = context,
+                            compact = compact,
                         )
                     }
                 }
@@ -163,15 +177,22 @@ private fun FilterRow(selected: Filter, categories: List<Category>, onSelect: (F
         Filter.ByType(ItemType.NOTE) to "📝 Notas",
     )
     val all = fixed + categories.map { Filter.ByCategory(it.id) to "${it.emoji} ${it.name}" }
+    val colorOf = categories.associate { it.id to it.color }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(all) { (f, label) ->
+            // Las categorías con color pintan su chip con ese color al seleccionarlas.
+            val catColor = (f as? Filter.ByCategory)?.let { colorOf[it.categoryId] }?.takeIf { it != 0 }?.let { Color(it) }
             FilterChip(
                 selected = f == selected,
                 onClick = { onSelect(if (f == selected) Filter.All else f) },
                 label = { Text(label) },
+                colors = if (catColor != null) FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = catColor.copy(alpha = 0.3f),
+                    selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                ) else FilterChipDefaults.filterChipColors(),
             )
         }
     }
@@ -184,17 +205,21 @@ private fun ItemCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     context: Context,
+    compact: Boolean,
 ) {
+    // Color de la categoría (o el acento de la app si no tiene).
+    val tint = category?.color?.takeIf { it != 0 }?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val boxSize = if (compact) 34.dp else 44.dp
             Box(
-                Modifier.size(44.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
+                Modifier.size(boxSize).background(tint.copy(alpha = 0.22f), RoundedCornerShape(if (compact) 9.dp else 12.dp)),
                 contentAlignment = Alignment.Center,
-            ) { Text(item.type.emoji, fontSize = 20.sp) }
+            ) { Text(item.type.emoji, fontSize = if (compact) 16.sp else 20.sp) }
             HGap(12)
             Column(Modifier.weight(1f)) {
                 Text(item.title.ifBlank { "(sin título)" }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -203,7 +228,7 @@ private fun ItemCard(
                     ItemType.PASSWORD -> item.username.ifBlank { item.url }
                     ItemType.NOTE -> item.notes.replace('\n', ' ')
                 }
-                if (subtitle.isNotBlank()) {
+                if (subtitle.isNotBlank() && !compact) {
                     Text(
                         subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -212,7 +237,7 @@ private fun ItemCard(
                 if (category != null) {
                     Text(
                         "${category.emoji} ${category.name}", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = tint,
                     )
                 }
             }

@@ -21,6 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -37,9 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import com.boveda.app.ACCENT_COLORS
+import com.boveda.app.SortOrder
+import com.boveda.app.ThemeMode
 import com.boveda.app.security.BiometricHelper
 import com.boveda.app.ui.VaultViewModel
 import kotlinx.coroutines.launch
@@ -55,8 +65,17 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
 
     var biometric by remember { mutableStateOf(vm.isBiometricEnabled) }
-    val biometricAvailable = remember { BiometricHelper.isAvailable(activity) }
+    // Se vuelve a revisar al regresar (por si fuiste a registrar una huella en Android).
+    var biometricStatus by remember { mutableStateOf(BiometricHelper.status(activity)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { biometricStatus = BiometricHelper.status(activity) }
+    val biometricAvailable = biometricStatus == BiometricHelper.Status.READY
     var autoLock by remember { mutableIntStateOf(vm.autoLockSeconds) }
+
+    val themeMode by vm.settings.themeMode.collectAsStateWithLifecycle()
+    val accent by vm.settings.accent.collectAsStateWithLifecycle()
+    val sortOrder by vm.settings.sortOrder.collectAsStateWithLifecycle()
+    val compact by vm.settings.compact.collectAsStateWithLifecycle()
+    val userName by vm.settings.userName.collectAsStateWithLifecycle()
 
     // Diálogos
     var askExportPassword by remember { mutableStateOf(false) }
@@ -87,13 +106,67 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
 
+            SectionTitle("Personalización")
+            OutlinedTextField(
+                value = userName,
+                onValueChange = { vm.settings.setUserName(it.take(30)) },
+                label = { Text("Tu nombre (para el saludo)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Gap(16)
+            Text("Tema")
+            Gap(6)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { i, m ->
+                    SegmentedButton(
+                        selected = themeMode == m,
+                        onClick = { vm.settings.setThemeMode(m) },
+                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+                        label = { Text(m.label) },
+                    )
+                }
+            }
+            Gap(16)
+            Text("Color de acento")
+            Gap(8)
+            ColorSwatches(ACCENT_COLORS, accent) { vm.settings.setAccent(it) }
+            Gap(16)
+            Text("Ordenar lista por")
+            Gap(6)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                SortOrder.entries.forEachIndexed { i, o ->
+                    SegmentedButton(
+                        selected = sortOrder == o,
+                        onClick = { vm.settings.setSortOrder(o) },
+                        shape = SegmentedButtonDefaults.itemShape(i, SortOrder.entries.size),
+                        label = { Text(o.label) },
+                    )
+                }
+            }
+            Gap(12)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Vista compacta")
+                    Text(
+                        "Muestra más elementos en pantalla",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = compact, onCheckedChange = { vm.settings.setCompact(it) })
+            }
+
+            Gap(24); HorizontalDivider(); Gap(16)
             SectionTitle("Seguridad")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Desbloquear con huella")
                     Text(
-                        if (biometricAvailable) "Usa la huella registrada en tu teléfono"
-                        else "Tu teléfono no tiene huella registrada",
+                        when (biometricStatus) {
+                            BiometricHelper.Status.READY -> "Usa la huella registrada en tu teléfono"
+                            BiometricHelper.Status.NOT_ENROLLED -> "Primero registra una huella en los ajustes de Android"
+                            BiometricHelper.Status.UNSUPPORTED -> "Tu teléfono no tiene lector de huella compatible"
+                        },
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -111,6 +184,12 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         }
                     },
                 )
+            }
+            if (biometricStatus == BiometricHelper.Status.NOT_ENROLLED) {
+                Gap(8)
+                OutlinedButton(onClick = { BiometricHelper.openEnrollSettings(activity) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("👆  Registrar huella en Android")
+                }
             }
             Gap()
             Text("Bloquear automáticamente al salir de la app:")

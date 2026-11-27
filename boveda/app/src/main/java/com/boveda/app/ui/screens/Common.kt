@@ -1,6 +1,10 @@
 package com.boveda.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,3 +99,31 @@ fun Gap(h: Int = 12) = Spacer(Modifier.height(h.dp))
 
 @Composable
 fun HGap(w: Int = 8) = Spacer(Modifier.width(w.dp))
+
+/** Fila de círculos de color para elegir. El elegido lleva un borde. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ColorSwatches(colors: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+    ) {
+        colors.forEach { argb ->
+            val isSelected = argb == selected
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .size(if (isSelected) 40.dp else 36.dp)
+                    .background(Color(argb), androidx.compose.foundation.shape.CircleShape)
+                    .border(
+                        width = if (isSelected) 3.dp else 0.dp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    )
+                    .clickable { onSelect(argb) },
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                if (isSelected) Text("✓", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}

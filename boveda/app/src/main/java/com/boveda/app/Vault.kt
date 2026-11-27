@@ -23,10 +23,9 @@ sealed interface VaultState {
  * Mientras está abierta, la clave de datos (DEK) vive SOLO en memoria.
  * Al bloquear, se borra de la memoria y se cierra la base de datos.
  */
-class Vault(private val context: Context) {
+class Vault(private val context: Context, val settings: AppSettings) {
 
     val keyVault = KeyVault(context)
-    private val settingsPrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow<VaultState>(
         if (keyVault.isSetUp) VaultState.Locked else VaultState.NotSetUp
@@ -40,9 +39,7 @@ class Vault(private val context: Context) {
     @Volatile var suspendAutoLock = false
 
     /** Segundos fuera de la app antes de bloquear. 0 = inmediato. */
-    var autoLockSeconds: Int
-        get() = settingsPrefs.getInt("auto_lock_seconds", 60)
-        set(value) { settingsPrefs.edit().putInt("auto_lock_seconds", value).apply() }
+    val autoLockSeconds: Int get() = settings.autoLockSeconds
 
     suspend fun setUp(password: CharArray) = withContext(Dispatchers.Default) {
         AppDatabase.delete(context) // empezar limpio

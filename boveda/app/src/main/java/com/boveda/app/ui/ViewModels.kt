@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.boveda.app.BovedaApp
+import com.boveda.app.SortOrder
 import com.boveda.app.VaultState
 import com.boveda.app.data.Category
 import com.boveda.app.data.Item
@@ -84,6 +85,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private val vault = (app as BovedaApp).vault
 
+    /** Preferencias de personalización (tema, color, orden, etc.). */
+    val settings = vault.settings
+
     /** El repositorio solo existe mientras la bóveda está abierta. */
     private val repo: VaultRepository?
         get() = (vault.state.value as? VaultState.Unlocked)?.repository
@@ -102,9 +106,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { (it as? VaultState.Unlocked)?.repository?.items ?: flowOf(emptyList()) }
         .catch { emit(emptyList()) }
 
-    /** Lista filtrada por la búsqueda y el filtro elegido. */
-    val items: StateFlow<List<Item>> = combine(allItems, query, filter) { list, q, f ->
-        list.filter { item ->
+    /** Lista filtrada por la búsqueda y el filtro, y ordenada según la preferencia. */
+    val items: StateFlow<List<Item>> = combine(allItems, query, filter, settings.sortOrder) { list, q, f, sort ->
+        val filtered = list.filter { item ->
             val matchesFilter = when (f) {
                 Filter.All -> true
                 Filter.Favorites -> item.favorite
@@ -119,6 +123,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 item.notes.contains(text, ignoreCase = true)
             matchesFilter && matchesQuery
         }
+        // Los favoritos siempre van primero; dentro de cada grupo se aplica el orden elegido.
+        val byOrder = when (sort) {
+            SortOrder.RECENT -> compareByDescending<Item> { it.updatedAt }
+            SortOrder.ALPHABETICAL -> compareBy<Item> { it.title.lowercase() }
+            SortOrder.TYPE -> compareBy<Item>({ it.type.ordinal }, { it.title.lowercase() })
+        }
+        filtered.sortedWith(compareByDescending<Item> { it.favorite }.then(byOrder))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // ------------------------------------------------------------ Elementos
@@ -133,7 +144,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     // ----------------------------------------------------------- Categorías
 
-    fun addCategory(name: String, emoji: String) = viewModelScope.launch { repo?.addCategory(name, emoji) }
+    fun addCategory(name: String, emoji: String, color: Int) = viewModelScope.launch { repo?.addCategory(name, emoji, color) }
 
     fun updateCategory(c: Category) = viewModelScope.launch { repo?.updateCategory(c) }
 
@@ -162,8 +173,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Ajustes
 
     var autoLockSeconds: Int
-        get() = vault.autoLockSeconds
-        set(value) { vault.autoLockSeconds = value }
+        get() = settings.autoLockSeconds
+        set(value) { settings.autoLockSeconds = value }
 
     val isBiometricEnabled: Boolean get() = vault.keyVault.isBiometricEnabled
 
