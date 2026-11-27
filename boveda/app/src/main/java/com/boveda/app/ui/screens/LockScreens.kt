@@ -68,7 +68,7 @@ private fun LockScaffold(greeting: String?, content: @Composable () -> Unit) {
             Text("Bóveda", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             if (!greeting.isNullOrBlank()) {
                 Text(
-                    "Hola, $greeting 👋",
+                    "Hola, ${greeting.trim()} 👋",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

@@ -8,8 +8,22 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -17,9 +31,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import com.boveda.app.ui.DebtsViewModel
 import com.boveda.app.ui.LockViewModel
 import com.boveda.app.ui.VaultViewModel
 import com.boveda.app.ui.screens.CategoriesScreen
+import com.boveda.app.ui.screens.DebtDetailScreen
+import com.boveda.app.ui.screens.DebtEditScreen
+import com.boveda.app.ui.screens.DebtsScreen
 import com.boveda.app.ui.screens.EditItemScreen
 import com.boveda.app.ui.screens.HomeScreen
 import com.boveda.app.ui.screens.SettingsScreen
@@ -37,6 +55,7 @@ class MainActivity : FragmentActivity() {
 
     private val lockVm: LockViewModel by viewModels()
     private val vaultVm: VaultViewModel by viewModels()
+    private val debtsVm: DebtsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +114,43 @@ class MainActivity : FragmentActivity() {
         // La primera vez que entras (si tu teléfono tiene huella), te ofrecemos activarla.
         BiometricOfferDialog(vaultVm)
 
-        NavHost(navController = nav, startDestination = "home") {
+        // Barra inferior con las dos secciones. Solo se ve en las pantallas principales.
+        val backStack by nav.currentBackStackEntryAsState()
+        val route = backStack?.destination?.route
+        fun goTab(tab: String) = nav.navigate(tab) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                if (route == "home" || route == "debts") {
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = route == "home",
+                            onClick = { goTab("home") },
+                            icon = { Icon(Icons.Default.Lock, null) },
+                            label = { Text("Bóveda") },
+                        )
+                        NavigationBarItem(
+                            selected = route == "debts",
+                            onClick = { goTab("debts") },
+                            icon = { Icon(Icons.Default.AccountBalanceWallet, null) },
+                            label = { Text("Deudas") },
+                        )
+                    }
+                }
+            },
+        ) { outer ->
+        // consumeWindowInsets: la barra inferior ya ocupa el borde de abajo,
+        // así las pantallas internas no le agregan un espacio extra.
+        NavHost(
+            navController = nav,
+            startDestination = "home",
+            modifier = Modifier.padding(outer).consumeWindowInsets(outer),
+        ) {
             composable("home") {
                 HomeScreen(
                     vm = vaultVm,
@@ -125,6 +180,41 @@ class MainActivity : FragmentActivity() {
             }
             composable("categories") { CategoriesScreen(vaultVm, onBack = { nav.popBackStack() }) }
             composable("settings") { SettingsScreen(vaultVm, onBack = { nav.popBackStack() }) }
+
+            // ------------------------------------------------------------ Deudas
+            composable("debts") {
+                DebtsScreen(
+                    vm = debtsVm,
+                    onOpenDebt = { id -> nav.navigate("debt/$id") },
+                    onAdd = { dir -> nav.navigate("debtEdit?id=0&dir=${dir.name}") },
+                    onLock = { lockVm.lock() },
+                )
+            }
+            composable("debt/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments!!.getLong("id")
+                DebtDetailScreen(
+                    vm = debtsVm,
+                    debtId = id,
+                    onEdit = { nav.navigate("debtEdit?id=$id&dir=OWED_TO_ME") },
+                    onBack = { nav.popBackStack("debts", inclusive = false) },
+                )
+            }
+            composable(
+                "debtEdit?id={id}&dir={dir}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("dir") { type = NavType.StringType; defaultValue = "OWED_TO_ME" },
+                ),
+            ) { entry ->
+                val args = entry.arguments!!
+                DebtEditScreen(
+                    vm = debtsVm,
+                    debtId = args.getLong("id"),
+                    initialDirection = args.getString("dir") ?: "OWED_TO_ME",
+                    onDone = { nav.popBackStack() },
+                )
+            }
+        }
         }
     }
 }

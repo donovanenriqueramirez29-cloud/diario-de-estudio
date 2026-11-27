@@ -51,11 +51,17 @@ class AppSettings(context: Context) {
     private val _userName = MutableStateFlow(prefs.getString("user_name", "") ?: "")
     val userName: StateFlow<String> = _userName.asStateFlow()
 
+    private val _currency = MutableStateFlow(prefs.getString("currency", "C$") ?: "C$")
+    /** Moneda que se propone al crear una deuda. */
+    val currency: StateFlow<String> = _currency.asStateFlow()
+
+    fun setCurrency(v: String) { prefs.edit().putString("currency", v).apply(); _currency.value = v }
     fun setThemeMode(v: ThemeMode) { prefs.edit().putString("theme_mode", v.name).apply(); _themeMode.value = v }
     fun setAccent(v: Int) { prefs.edit().putInt("accent", v).apply(); _accent.value = v }
     fun setSortOrder(v: SortOrder) { prefs.edit().putString("sort_order", v.name).apply(); _sortOrder.value = v }
     fun setCompact(v: Boolean) { prefs.edit().putBoolean("compact", v).apply(); _compact.value = v }
-    fun setUserName(v: String) { prefs.edit().putString("user_name", v.trim()).apply(); _userName.value = v.trim() }
+    // Se guarda tal cual (sin trim) para poder escribir espacios; se recorta al mostrarlo.
+    fun setUserName(v: String) { prefs.edit().putString("user_name", v).apply(); _userName.value = v }
 
     /** Segundos fuera de la app antes de bloquear. 0 = inmediato. */
     var autoLockSeconds: Int

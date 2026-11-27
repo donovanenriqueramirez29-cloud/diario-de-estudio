@@ -57,7 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val activity = LocalContext.current as FragmentActivity
@@ -76,6 +76,7 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val sortOrder by vm.settings.sortOrder.collectAsStateWithLifecycle()
     val compact by vm.settings.compact.collectAsStateWithLifecycle()
     val userName by vm.settings.userName.collectAsStateWithLifecycle()
+    val currency by vm.settings.currency.collectAsStateWithLifecycle()
 
     // Diálogos
     var askExportPassword by remember { mutableStateOf(false) }
@@ -144,6 +145,20 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     )
                 }
             }
+            Gap(16)
+            Text("Moneda predeterminada (deudas)")
+            Gap(6)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            ) {
+                com.boveda.app.data.Money.CURRENCIES.forEach { c ->
+                    androidx.compose.material3.FilterChip(
+                        selected = currency == c,
+                        onClick = { vm.settings.setCurrency(c) },
+                        label = { Text(c) },
+                    )
+                }
+            }
             Gap(12)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -207,7 +222,7 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
             Gap(24); HorizontalDivider(); Gap(16)
             SectionTitle("Respaldo")
             Text(
-                "Crea un archivo .boveda cifrado con tu contraseña maestra. Guárdalo en Google Drive o en tu computadora: " +
+                "Crea un archivo .boveda cifrado con tu contraseña maestra (incluye links, contraseñas, notas y deudas). Guárdalo en Google Drive o en tu computadora: " +
                     "si pierdes o cambias de teléfono, lo importas y recuperas todo.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

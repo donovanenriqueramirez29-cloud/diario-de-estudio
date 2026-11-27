@@ -1,6 +1,7 @@
 package com.boveda.app.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -13,13 +14,27 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 class Converters {
     @TypeConverter fun fromType(type: ItemType): String = type.name
     @TypeConverter fun toType(value: String): ItemType = ItemType.valueOf(value)
+    @TypeConverter fun fromDirection(d: DebtDirection): String = d.name
+    @TypeConverter fun toDirection(value: String): DebtDirection = DebtDirection.valueOf(value)
 }
 
-@Database(entities = [Category::class, Item::class], version = 2, exportSchema = true)
+/*
+ * Versión 3 agrega las tablas de deudas. Como solo son tablas NUEVAS (no se
+ * modifica nada existente), Room puede generar la migración 2 -> 3 solo,
+ * comparando los esquemas 2.json y 3.json: eso es una AutoMigration.
+ * La 1 -> 2 la escribimos a mano porque además rellenaba datos (colores).
+ */
+@Database(
+    entities = [Category::class, Item::class, Debt::class, DebtPayment::class],
+    version = 3,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
+)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun itemDao(): ItemDao
+    abstract fun debtDao(): DebtDao
 
     companion object {
         const val FILE_NAME = "boveda.db"

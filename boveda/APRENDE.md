@@ -150,17 +150,44 @@ El tema completo se genera a partir de **un solo color** con `lerp` (mezcla de c
 
 ---
 
-## 7. Ideas para practicar (de fácil a difícil)
+## 7. Versión 1.2: el apartado de Deudas
+
+### 7.1 El dinero nunca va en `Double`
+Prueba esto en Kotlin: `println(0.1 + 0.2)`. Imprime `0.30000000000000004`. Los `Double` guardan los números en binario, y muchos decimales (como 0.1) no tienen una representación exacta en binario, igual que 1/3 no la tiene en decimal (0.333…).
+
+Por eso los montos se guardan en **centavos** como `Long`: C$ 1,250.50 se guarda como `125050`. Sumar enteros siempre es exacto. Mira `data/Money.kt` y sus pruebas en `MoneyTest.kt`.
+
+### 7.2 Lo que se puede calcular, no se guarda
+Una deuda guarda su **monto total**, y los abonos se guardan aparte (tabla `debt_payments`). Lo **pagado**, lo **pendiente** y si está **saldada** no se guardan: se calculan cada vez (`DebtWithPayments`):
+
+```kotlin
+val paidCents get() = payments.sumOf { it.amountCents }
+val remainingCents get() = debt.amountCents - paidCents
+val isSettled get() = paidCents >= debt.amountCents
+```
+
+Si guardáramos "pendiente" en la base de datos, cada abono tendría que actualizarlo, y un error podría dejarlo desincronizado. Calculándolo, eso es imposible. Esta idea se llama **evitar datos derivados** (normalización).
+
+### 7.3 Relación uno a muchos
+Una deuda tiene **muchos** abonos. La tabla de abonos tiene una columna `debtId` que apunta a su deuda (**clave foránea**). Con `onDelete = CASCADE`, al borrar una deuda SQLite borra sus abonos automáticamente. `@Relation` le dice a Room que junte cada deuda con su lista de abonos.
+
+### 7.4 AutoMigration
+Las tablas de deudas son **nuevas**, no cambian nada existente. Por eso Room puede generar la migración 2 → 3 solo, comparando `2.json` con `3.json`: `@AutoMigration(from = 2, to = 3)`. La 1 → 2 se escribió a mano porque además tenía que rellenar datos (los colores).
+
+---
+
+## 8. Ideas para practicar (de fácil a difícil)
 
 1. **Fácil:** agrega una categoría por defecto nueva en `DEFAULT_CATEGORIES` (`Entities.kt`).
 2. **Fácil:** cambia los colores del tema en `ui/theme/Theme.kt`.
 3. **Medio:** ordena la lista alfabéticamente. Pista: la consulta SQL de `ItemDao.observeAll`.
 4. **Medio:** agrega un campo "código 2FA de respaldo" al tipo Contraseña. Tendrás que: agregar la columna en `Item`, subir la `version` de la base de datos y escribir una **migración** de Room.
-5. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
+5. **Medio:** en Deudas, agrega una pestaña "Vencidas" que muestre solo las que pasaron su fecha límite. Pista: `DebtTab` y el filtro en `DebtsViewModel`.
+6. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
 
 ---
 
-## 8. Cómo compilar
+## 9. Cómo compilar
 
 ```bash
 cd boveda

@@ -13,9 +13,11 @@ class VaultRepository(private val db: AppDatabase) {
 
     private val categoryDao = db.categoryDao()
     private val itemDao = db.itemDao()
+    private val debtDao = db.debtDao()
 
     val categories: Flow<List<Category>> = categoryDao.observeAll()
     val items: Flow<List<Item>> = itemDao.observeAll()
+    val debts: Flow<List<DebtWithPayments>> = debtDao.observeAll()
 
     suspend fun insertDefaultCategoriesIfEmpty() {
         if (categoryDao.getAll().isEmpty()) categoryDao.insertAll(DEFAULT_CATEGORIES)
@@ -45,11 +47,33 @@ class VaultRepository(private val db: AppDatabase) {
 
     suspend fun deleteCategory(category: Category) = categoryDao.delete(category)
 
+    // ---------------------------------------------------------------- Deudas
+
+    fun observeDebt(id: Long): Flow<DebtWithPayments?> = debtDao.observeById(id)
+
+    suspend fun getDebt(id: Long): Debt? = debtDao.getById(id)
+
+    suspend fun saveDebt(debt: Debt): Long {
+        val now = System.currentTimeMillis()
+        return if (debt.id == 0L) {
+            debtDao.insert(debt.copy(createdAt = now, updatedAt = now))
+        } else {
+            debtDao.update(debt.copy(updatedAt = now))
+            debt.id
+        }
+    }
+
+    suspend fun deleteDebt(debt: Debt) = debtDao.delete(debt) // sus abonos se borran en cascada
+
+    suspend fun addPayment(payment: DebtPayment) = debtDao.insertPayment(payment)
+
+    suspend fun deletePayment(payment: DebtPayment) = debtDao.deletePayment(payment)
+
     // ---------------------------------------------------------- Respaldo (JSON)
 
     suspend fun exportJson(): ByteArray {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("categories", JSONArray().apply {
             categoryDao.getAll().forEach { c ->
                 put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder).put("color", c.color))
@@ -63,6 +87,25 @@ class VaultRepository(private val db: AppDatabase) {
                         .put("username", i.username).put("password", i.password).put("notes", i.notes)
                         .put("categoryId", i.categoryId ?: JSONObject.NULL).put("favorite", i.favorite)
                         .put("createdAt", i.createdAt).put("updatedAt", i.updatedAt)
+                )
+            }
+        })
+        root.put("debts", JSONArray().apply {
+            debtDao.getAllDebts().forEach { d ->
+                put(
+                    JSONObject()
+                        .put("id", d.id).put("direction", d.direction.name).put("person", d.person)
+                        .put("concept", d.concept).put("amountCents", d.amountCents).put("currency", d.currency)
+                        .put("date", d.date).put("dueDate", d.dueDate ?: JSONObject.NULL).put("notes", d.notes)
+                        .put("createdAt", d.createdAt).put("updatedAt", d.updatedAt)
+                )
+            }
+        })
+        root.put("debtPayments", JSONArray().apply {
+            debtDao.getAllPayments().forEach { p ->
+                put(
+                    JSONObject().put("debtId", p.debtId).put("amountCents", p.amountCents)
+                        .put("date", p.date).put("note", p.note)
                 )
             }
         })
@@ -109,6 +152,36 @@ class VaultRepository(private val db: AppDatabase) {
             )
         }
         itemDao.insertAll(items)
-        items.size
+
+        // Deudas (los respaldos de la versión 1.0/1.1 no las tienen: entonces no se importa ninguna).
+        val debtIdMap = mutableMapOf<Long, Long>()
+        val debtsArr = root.optJSONArray("debts") ?: JSONArray()
+        for (idx in 0 until debtsArr.length()) {
+            val o = debtsArr.getJSONObject(idx)
+            val newId = debtDao.insert(
+                Debt(
+                    direction = runCatching { DebtDirection.valueOf(o.getString("direction")) }.getOrDefault(DebtDirection.OWED_TO_ME),
+                    person = o.optString("person"),
+                    concept = o.optString("concept"),
+                    amountCents = o.optLong("amountCents"),
+                    currency = o.optString("currency", "C$"),
+                    date = o.optLong("date"),
+                    dueDate = if (o.isNull("dueDate")) null else o.optLong("dueDate"),
+                    notes = o.optString("notes"),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                )
+            )
+            debtIdMap[o.getLong("id")] = newId
+        }
+        val payArr = root.optJSONArray("debtPayments") ?: JSONArray()
+        val payments = (0 until payArr.length()).mapNotNull { idx ->
+            val o = payArr.getJSONObject(idx)
+            val debtId = debtIdMap[o.getLong("debtId")] ?: return@mapNotNull null
+            DebtPayment(debtId = debtId, amountCents = o.optLong("amountCents"), date = o.optLong("date"), note = o.optString("note"))
+        }
+        debtDao.insertPayments(payments)
+
+        items.size + debtsArr.length()
     }
 }

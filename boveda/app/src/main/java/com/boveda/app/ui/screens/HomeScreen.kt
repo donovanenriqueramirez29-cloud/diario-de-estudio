@@ -92,7 +92,7 @@ fun HomeScreen(
                         Text("🔐 Bóveda", fontWeight = FontWeight.Bold)
                         if (userName.isNotBlank()) {
                             Text(
-                                "Hola, $userName 👋", style = MaterialTheme.typography.labelMedium,
+                                "Hola, ${userName.trim()} 👋", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
