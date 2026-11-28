@@ -279,7 +279,7 @@ fun DebtDetailScreen(vm: DebtsViewModel, debtId: Long, onEdit: () -> Unit, onBac
     ) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
             // ---------- Tarjeta principal
-            Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f))) {
+            Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.onSurface)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PersonAvatar(debt.person, 52)

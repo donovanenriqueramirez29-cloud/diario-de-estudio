@@ -251,7 +251,7 @@ private fun SummaryCards(summary: DebtSummary) {
 private fun SummaryCard(title: String, totals: Map<String, Long>, color: Color, modifier: Modifier) {
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f)),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = color)

@@ -89,6 +89,16 @@ class AppSettings(context: Context) {
         get() = prefs.getInt("auto_lock_seconds", 60)
         set(value) { prefs.edit().putInt("auto_lock_seconds", value).apply() }
 
+    /** Recordatorio semanal de ahorro. */
+    var reminderEnabled: Boolean
+        get() = prefs.getBoolean("reminder_enabled", false)
+        set(value) { prefs.edit().putBoolean("reminder_enabled", value).apply() }
+
+    /** Día del recordatorio: 1 = lunes … 7 = domingo (como java.time.DayOfWeek). */
+    var reminderDay: Int
+        get() = prefs.getInt("reminder_day", 5)
+        set(value) { prefs.edit().putInt("reminder_day", value).apply() }
+
     /** Para ofrecer activar la huella una sola vez. */
     var biometricOffered: Boolean
         get() = prefs.getBoolean("biometric_offered", false)

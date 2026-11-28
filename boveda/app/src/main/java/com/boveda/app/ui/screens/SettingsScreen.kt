@@ -180,7 +180,7 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 }
             }
             Gap(16)
-            Text("Moneda predeterminada (deudas)")
+            Text("Moneda predeterminada (deudas y ahorros)")
             Gap(6)
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
@@ -256,7 +256,7 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
             Gap(24); HorizontalDivider(); Gap(16)
             SectionTitle("Respaldo")
             Text(
-                "Crea un archivo .boveda cifrado con tu contraseña maestra (incluye links, contraseñas, notas y deudas). Guárdalo en Google Drive o en tu computadora: " +
+                "Crea un archivo .boveda cifrado con tu contraseña maestra (incluye links, contraseñas, notas, deudas y ahorros). Guárdalo en Google Drive o en tu computadora: " +
                     "si pierdes o cambias de teléfono, lo importas y recuperas todo.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

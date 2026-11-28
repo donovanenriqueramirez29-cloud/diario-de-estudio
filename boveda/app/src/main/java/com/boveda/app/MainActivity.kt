@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,8 +37,13 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.boveda.app.ui.DebtsViewModel
 import com.boveda.app.ui.LockViewModel
+import com.boveda.app.ui.SavingsViewModel
 import com.boveda.app.ui.VaultViewModel
 import com.boveda.app.ui.screens.CategoriesScreen
+import com.boveda.app.ui.screens.CelebrationOverlay
+import com.boveda.app.ui.screens.GoalDetailScreen
+import com.boveda.app.ui.screens.GoalEditScreen
+import com.boveda.app.ui.screens.SavingsScreen
 import com.boveda.app.ui.screens.DebtDetailScreen
 import com.boveda.app.ui.screens.DebtEditScreen
 import com.boveda.app.ui.screens.DebtsScreen
@@ -60,6 +66,7 @@ class MainActivity : FragmentActivity() {
     private val lockVm: LockViewModel by viewModels()
     private val vaultVm: VaultViewModel by viewModels()
     private val debtsVm: DebtsViewModel by viewModels()
+    private val savingsVm: SavingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -129,6 +136,11 @@ class MainActivity : FragmentActivity() {
         // La primera vez que entras (si tu teléfono tiene huella), te ofrecemos activarla.
         BiometricOfferDialog(vaultVm)
 
+        // Celebración al cruzar un hito de ahorro (desde cualquier pantalla).
+        val celebration by savingsVm.celebration.collectAsStateWithLifecycle()
+        val userName by savingsVm.settings.userName.collectAsStateWithLifecycle()
+        celebration?.let { CelebrationOverlay(it, userName, onDismiss = savingsVm::dismissCelebration) }
+
         // Barra inferior con las dos secciones. Solo se ve en las pantallas principales.
         val backStack by nav.currentBackStackEntryAsState()
         val route = backStack?.destination?.route
@@ -141,7 +153,7 @@ class MainActivity : FragmentActivity() {
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
-                if (route == "home" || route == "debts") {
+                if (route == "home" || route == "debts" || route == "savings") {
                     NavigationBar {
                         NavigationBarItem(
                             selected = route == "home",
@@ -154,6 +166,12 @@ class MainActivity : FragmentActivity() {
                             onClick = { goTab("debts") },
                             icon = { Icon(Icons.Default.AccountBalanceWallet, null) },
                             label = { Text("Deudas") },
+                        )
+                        NavigationBarItem(
+                            selected = route == "savings",
+                            onClick = { goTab("savings") },
+                            icon = { Icon(Icons.Default.Savings, null) },
+                            label = { Text("Ahorros") },
                         )
                     }
                 }
@@ -195,6 +213,40 @@ class MainActivity : FragmentActivity() {
             }
             composable("categories") { CategoriesScreen(vaultVm, onBack = { nav.popBackStack() }) }
             composable("settings") { SettingsScreen(vaultVm, onBack = { nav.popBackStack() }) }
+
+            // ----------------------------------------------------------- Ahorros
+            composable("savings") {
+                SavingsScreen(
+                    vm = savingsVm,
+                    onOpenGoal = { id -> nav.navigate("goal/$id") },
+                    onAdd = { tpl -> nav.navigate("goalEdit?id=0&tpl=$tpl") },
+                    onLock = { lockVm.lock() },
+                )
+            }
+            composable("goal/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments!!.getLong("id")
+                GoalDetailScreen(
+                    vm = savingsVm,
+                    goalId = id,
+                    onEdit = { nav.navigate("goalEdit?id=$id&tpl=-1") },
+                    onBack = { nav.popBackStack("savings", inclusive = false) },
+                )
+            }
+            composable(
+                "goalEdit?id={id}&tpl={tpl}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType; defaultValue = 0L },
+                    navArgument("tpl") { type = NavType.IntType; defaultValue = -1 },
+                ),
+            ) { entry ->
+                val args = entry.arguments!!
+                GoalEditScreen(
+                    vm = savingsVm,
+                    goalId = args.getLong("id"),
+                    templateIndex = args.getInt("tpl"),
+                    onDone = { nav.popBackStack() },
+                )
+            }
 
             // ------------------------------------------------------------ Deudas
             composable("debts") {

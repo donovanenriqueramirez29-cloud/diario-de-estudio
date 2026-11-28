@@ -14,10 +14,12 @@ class VaultRepository(private val db: AppDatabase) {
     private val categoryDao = db.categoryDao()
     private val itemDao = db.itemDao()
     private val debtDao = db.debtDao()
+    private val savingsDao = db.savingsDao()
 
     val categories: Flow<List<Category>> = categoryDao.observeAll()
     val items: Flow<List<Item>> = itemDao.observeAll()
     val debts: Flow<List<DebtWithPayments>> = debtDao.observeAll()
+    val goals: Flow<List<GoalWithMovements>> = savingsDao.observeAll()
 
     suspend fun insertDefaultCategoriesIfEmpty() {
         if (categoryDao.getAll().isEmpty()) categoryDao.insertAll(DEFAULT_CATEGORIES)
@@ -69,11 +71,33 @@ class VaultRepository(private val db: AppDatabase) {
 
     suspend fun deletePayment(payment: DebtPayment) = debtDao.deletePayment(payment)
 
+    // --------------------------------------------------------------- Ahorros
+
+    fun observeGoal(id: Long): Flow<GoalWithMovements?> = savingsDao.observeById(id)
+
+    /** Guarda la meta; si es nueva y trae [initialCents], registra ese primer depósito. */
+    suspend fun saveGoal(goal: SavingsGoal, initialCents: Long = 0): Long = db.withTransaction {
+        if (goal.id == 0L) {
+            val id = savingsDao.insert(goal)
+            if (initialCents > 0) savingsDao.insertMovement(SavingsMovement(goalId = id, amountCents = initialCents, note = "Saldo inicial"))
+            id
+        } else {
+            savingsDao.update(goal)
+            goal.id
+        }
+    }
+
+    suspend fun deleteGoal(goal: SavingsGoal) = savingsDao.delete(goal)
+
+    suspend fun addMovement(m: SavingsMovement) = savingsDao.insertMovement(m)
+
+    suspend fun deleteMovement(m: SavingsMovement) = savingsDao.deleteMovement(m)
+
     // ---------------------------------------------------------- Respaldo (JSON)
 
     suspend fun exportJson(): ByteArray {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("categories", JSONArray().apply {
             categoryDao.getAll().forEach { c ->
                 put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder).put("color", c.color))
@@ -107,6 +131,22 @@ class VaultRepository(private val db: AppDatabase) {
                     JSONObject().put("debtId", p.debtId).put("amountCents", p.amountCents)
                         .put("date", p.date).put("note", p.note)
                 )
+            }
+        })
+        root.put("savingsGoals", JSONArray().apply {
+            savingsDao.getAllGoals().forEach { g ->
+                put(
+                    JSONObject()
+                        .put("id", g.id).put("name", g.name).put("emoji", g.emoji).put("color", g.color)
+                        .put("targetCents", g.targetCents ?: JSONObject.NULL).put("currency", g.currency)
+                        .put("deadline", g.deadline ?: JSONObject.NULL).put("notes", g.notes)
+                        .put("archived", g.archived).put("createdAt", g.createdAt)
+                )
+            }
+        })
+        root.put("savingsMovements", JSONArray().apply {
+            savingsDao.getAllMovements().forEach { m ->
+                put(JSONObject().put("goalId", m.goalId).put("amountCents", m.amountCents).put("date", m.date).put("note", m.note))
             }
         })
         return root.toString().toByteArray(Charsets.UTF_8)
@@ -182,6 +222,32 @@ class VaultRepository(private val db: AppDatabase) {
         }
         debtDao.insertPayments(payments)
 
-        items.size + debtsArr.length()
+        // Ahorros (no existen en respaldos anteriores a la 1.4).
+        val goalIdMap = mutableMapOf<Long, Long>()
+        val goalsArr = root.optJSONArray("savingsGoals") ?: JSONArray()
+        for (idx in 0 until goalsArr.length()) {
+            val o = goalsArr.getJSONObject(idx)
+            goalIdMap[o.getLong("id")] = savingsDao.insert(
+                SavingsGoal(
+                    name = o.optString("name"),
+                    emoji = o.optString("emoji", "🐷"),
+                    color = o.optInt("color", 0),
+                    targetCents = if (o.isNull("targetCents")) null else o.optLong("targetCents"),
+                    currency = o.optString("currency", "C$"),
+                    deadline = if (o.isNull("deadline")) null else o.optLong("deadline"),
+                    notes = o.optString("notes"),
+                    archived = o.optBoolean("archived"),
+                    createdAt = o.optLong("createdAt"),
+                )
+            )
+        }
+        val movArr = root.optJSONArray("savingsMovements") ?: JSONArray()
+        savingsDao.insertMovements((0 until movArr.length()).mapNotNull { idx ->
+            val o = movArr.getJSONObject(idx)
+            val goalId = goalIdMap[o.getLong("goalId")] ?: return@mapNotNull null
+            SavingsMovement(goalId = goalId, amountCents = o.optLong("amountCents"), date = o.optLong("date"), note = o.optString("note"))
+        })
+
+        items.size + debtsArr.length() + goalsArr.length()
     }
 }

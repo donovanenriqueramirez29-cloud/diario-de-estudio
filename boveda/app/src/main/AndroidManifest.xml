@@ -5,6 +5,14 @@
     <!-- A propósito NO pedimos android.permission.INTERNET:
          la app no puede enviar tus datos a ningún servidor. -->
 
+    <!-- Solo para el recordatorio semanal de ahorro (opcional; Android 13+ lo pregunta). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- WorkManager (el recordatorio) declara estos permisos, pero no los usamos:
+         no hay condiciones de red ni servicios en primer plano. Mínimo privilegio. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+
     <!-- Para poder abrir links en cualquier navegador (Android 11+). -->
     <queries>
         <intent>

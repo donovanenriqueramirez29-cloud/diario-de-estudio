@@ -176,18 +176,43 @@ Las tablas de deudas son **nuevas**, no cambian nada existente. Por eso Room pue
 
 ---
 
-## 8. Ideas para practicar (de fácil a difícil)
+## 8. Versión 1.4: Ahorros
+
+### 8.1 Depósitos y retiros con UN solo número
+Cada movimiento guarda su monto con signo: depósito `+50000`, retiro `-20000`. Así el saldo es simplemente la suma de todos (`movements.sumOf { it.amountCents }`), sin `if`. Igual que en Deudas, el saldo y el progreso **se calculan**, no se guardan.
+
+### 8.2 Las matemáticas del plan (`SavingsMath.kt`)
+- **¿Cuánto por semana?** Faltan C$ 10,000 y quedan 70 días: 70 / 7 = 10 semanas, entonces 10,000 / 10 = C$ 1,000 por semana. Se redondea **hacia arriba** (`ceil`), porque si redondeas hacia abajo te quedas corto al final.
+- **Ritmo:** lo que llevas ahorrado entre los días transcurridos desde tu primer depósito (mínimo 7 días, para que un depósito grande el primer día no infle el promedio).
+- **Proyección:** lo que falta entre tu ritmo diario da los días que te faltan, y eso se suma a hoy.
+- **Racha:** las semanas seguidas (de lunes a domingo) con al menos un depósito. Si esta semana todavía no depositas, la racha no se rompe hasta el domingo.
+
+Todo eso son funciones puras con 10 pruebas en `SavingsMathTest.kt`. Léelas: cada prueba es un ejemplo resuelto.
+
+### 8.3 WorkManager (el recordatorio)
+Para avisar cada semana aunque la app esté cerrada **no** sirve un `Thread.sleep` ni un temporizador: Android detiene las apps en segundo plano. WorkManager le pide al sistema que ejecute un trabajo (`ReminderWorker`) cada 7 días, y sobrevive a reinicios del teléfono. Ver `SavingsReminder.kt`.
+
+### 8.4 Mínimo privilegio
+WorkManager declara permisos que Bóveda no usa (estado de red, servicio en primer plano). En el manifiesto se quitan con `tools:node="remove"`. **Regla de seguridad:** una app solo debe tener los permisos que de verdad necesita. Bóveda sigue sin permiso de INTERNET.
+
+### 8.5 Separar el dibujo del estado (otra vez)
+La celebración con confeti tiene dos partes: `CelebrationOverlay`, que anima `t` de 0 a 1, y `CelebrationContent`, que dibuja el confeti para un `t` dado. El confeti son 70 rectángulos con posición, velocidad, deriva y giro aleatorios; **un solo número** (`t`) los mueve a todos.
+
+---
+
+## 9. Ideas para practicar (de fácil a difícil)
 
 1. **Fácil:** agrega una categoría por defecto nueva en `DEFAULT_CATEGORIES` (`Entities.kt`).
 2. **Fácil:** cambia los colores del tema en `ui/theme/Theme.kt`.
 3. **Medio:** ordena la lista alfabéticamente. Pista: la consulta SQL de `ItemDao.observeAll`.
 4. **Medio:** agrega un campo "código 2FA de respaldo" al tipo Contraseña. Tendrás que: agregar la columna en `Item`, subir la `version` de la base de datos y escribir una **migración** de Room.
 5. **Medio:** en Deudas, agrega una pestaña "Vencidas" que muestre solo las que pasaron su fecha límite. Pista: `DebtTab` y el filtro en `DebtsViewModel`.
-6. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
+6. **Medio:** en Ahorros, agrega un botón para "duplicar" una meta cumplida (por ejemplo, el fondo de emergencia del próximo año).
+7. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
 
 ---
 
-## 9. Cómo compilar
+## 10. Cómo compilar
 
 ```bash
 cd boveda
