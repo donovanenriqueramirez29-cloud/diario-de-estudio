@@ -15,6 +15,7 @@ class VaultRepository(private val db: AppDatabase) {
     private val itemDao = db.itemDao()
     private val debtDao = db.debtDao()
     private val savingsDao = db.savingsDao()
+    private val historyDao = db.passwordHistoryDao()
 
     val categories: Flow<List<Category>> = categoryDao.observeAll()
     val items: Flow<List<Item>> = itemDao.observeAll()
@@ -27,15 +28,31 @@ class VaultRepository(private val db: AppDatabase) {
 
     suspend fun getItem(id: Long): Item? = itemDao.getById(id)
 
-    suspend fun saveItem(item: Item): Long {
+    fun observeItem(id: Long): Flow<Item?> = itemDao.observeById(id)
+
+    /**
+     * Guarda un elemento. Si es una contraseña y CAMBIÓ, la anterior se guarda
+     * en el historial y se anota la fecha del cambio. Todo en una transacción:
+     * o se guardan las dos cosas, o ninguna.
+     */
+    suspend fun saveItem(item: Item): Long = db.withTransaction {
         val now = System.currentTimeMillis()
-        return if (item.id == 0L) {
-            itemDao.insert(item.copy(createdAt = now, updatedAt = now))
+        if (item.id == 0L) {
+            val changed = if (item.type == ItemType.PASSWORD && item.password.isNotEmpty()) now else null
+            itemDao.insert(item.copy(createdAt = now, updatedAt = now, passwordChangedAt = changed))
         } else {
-            itemDao.update(item.copy(updatedAt = now))
+            val old = itemDao.getById(item.id)
+            var toSave = item.copy(updatedAt = now)
+            if (old != null && old.password != item.password) {
+                if (old.password.isNotEmpty()) historyDao.insert(PasswordHistory(itemId = item.id, password = old.password, changedAt = now))
+                toSave = toSave.copy(passwordChangedAt = now)
+            }
+            itemDao.update(toSave)
             item.id
         }
     }
+
+    fun passwordHistory(itemId: Long): Flow<List<PasswordHistory>> = historyDao.observeFor(itemId)
 
     suspend fun deleteItem(item: Item) = itemDao.delete(item)
 
@@ -97,7 +114,7 @@ class VaultRepository(private val db: AppDatabase) {
 
     suspend fun exportJson(): ByteArray {
         val root = JSONObject()
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("categories", JSONArray().apply {
             categoryDao.getAll().forEach { c ->
                 put(JSONObject().put("id", c.id).put("name", c.name).put("emoji", c.emoji).put("sortOrder", c.sortOrder).put("color", c.color))
@@ -111,7 +128,17 @@ class VaultRepository(private val db: AppDatabase) {
                         .put("username", i.username).put("password", i.password).put("notes", i.notes)
                         .put("categoryId", i.categoryId ?: JSONObject.NULL).put("favorite", i.favorite)
                         .put("createdAt", i.createdAt).put("updatedAt", i.updatedAt)
+                        .put("id", i.id).put("serviceId", i.serviceId).put("serviceKind", i.serviceKind)
+                        .put("iconEmoji", i.iconEmoji).put("iconColor", i.iconColor)
+                        .put("iconImage", i.iconImage?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } ?: JSONObject.NULL)
+                        .put("recoveryCodes", i.recoveryCodes)
+                        .put("passwordChangedAt", i.passwordChangedAt ?: JSONObject.NULL)
                 )
+            }
+        })
+        root.put("passwordHistory", JSONArray().apply {
+            historyDao.getAll().forEach { h ->
+                put(JSONObject().put("itemId", h.itemId).put("password", h.password).put("changedAt", h.changedAt))
             }
         })
         root.put("debts", JSONArray().apply {
@@ -176,8 +203,10 @@ class VaultRepository(private val db: AppDatabase) {
         }
 
         val arr = root.optJSONArray("items") ?: JSONArray()
+        val oldItemIds = mutableListOf<Long?>()
         val items = (0 until arr.length()).map { idx ->
             val o = arr.getJSONObject(idx)
+            oldItemIds += if (o.has("id")) o.getLong("id") else null
             Item(
                 type = runCatching { ItemType.valueOf(o.getString("type")) }.getOrDefault(ItemType.NOTE),
                 title = o.optString("title"),
@@ -189,9 +218,28 @@ class VaultRepository(private val db: AppDatabase) {
                 favorite = o.optBoolean("favorite"),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                serviceId = o.optString("serviceId"),
+                serviceKind = o.optString("serviceKind"),
+                iconEmoji = o.optString("iconEmoji"),
+                iconColor = o.optInt("iconColor", 0),
+                iconImage = if (o.isNull("iconImage") || !o.has("iconImage")) null
+                    else runCatching { android.util.Base64.decode(o.getString("iconImage"), android.util.Base64.NO_WRAP) }.getOrNull(),
+                recoveryCodes = o.optString("recoveryCodes"),
+                passwordChangedAt = if (o.isNull("passwordChangedAt") || !o.has("passwordChangedAt")) null else o.optLong("passwordChangedAt"),
             )
         }
-        itemDao.insertAll(items)
+        // Insertamos uno por uno para conocer el id nuevo de cada elemento (lo necesita el historial).
+        val itemIdMap = mutableMapOf<Long, Long>()
+        items.forEachIndexed { idx, item ->
+            val newId = itemDao.insert(item)
+            oldItemIds[idx]?.let { itemIdMap[it] = newId }
+        }
+        val histArr = root.optJSONArray("passwordHistory") ?: JSONArray()
+        historyDao.insertAll((0 until histArr.length()).mapNotNull { idx ->
+            val o = histArr.getJSONObject(idx)
+            val itemId = itemIdMap[o.getLong("itemId")] ?: return@mapNotNull null
+            PasswordHistory(itemId = itemId, password = o.optString("password"), changedAt = o.optLong("changedAt"))
+        })
 
         // Deudas (los respaldos de la versión 1.0/1.1 no las tienen: entonces no se importa ninguna).
         val debtIdMap = mutableMapOf<Long, Long>()

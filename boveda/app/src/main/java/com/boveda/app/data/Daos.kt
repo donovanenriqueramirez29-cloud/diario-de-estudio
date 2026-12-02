@@ -43,6 +43,9 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     suspend fun getById(id: Long): Item?
 
+    @Query("SELECT * FROM items WHERE id = :id")
+    fun observeById(id: Long): Flow<Item?>
+
     @Insert
     suspend fun insert(item: Item): Long
 

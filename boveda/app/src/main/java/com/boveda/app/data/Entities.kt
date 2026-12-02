@@ -52,7 +52,35 @@ data class Item(
     val favorite: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-)
+
+    // ---- Versión 1.5 (contraseñas mejoradas). Todas con valor por defecto,
+    //      así Room puede agregar las columnas solo (AutoMigration 4 -> 5).
+    /** Servicio del catálogo ("github", "platzi"...). Vacío = personalizado. */
+    @ColumnInfo(defaultValue = "") val serviceId: String = "",
+    /** Tipo de cuenta (ServiceKind.name). */
+    @ColumnInfo(defaultValue = "") val serviceKind: String = "",
+    /** Emoji elegido como ícono (si no hay imagen). */
+    @ColumnInfo(defaultValue = "") val iconEmoji: String = "",
+    /** Color del ícono. 0 = automático. */
+    @ColumnInfo(defaultValue = "0") val iconColor: Int = 0,
+    /** Imagen propia (de la galería), pequeña y guardada cifrada dentro de la base de datos. */
+    val iconImage: ByteArray? = null,
+    /** Códigos de respaldo de la verificación en dos pasos (2FA). */
+    @ColumnInfo(defaultValue = "") val recoveryCodes: String = "",
+    /** Cuándo se cambió la contraseña por última vez (milisegundos). */
+    val passwordChangedAt: Long? = null,
+) {
+    // Un data class con ByteArray necesita equals/hashCode propios: los arreglos
+    // se comparan por referencia, no por contenido.
+    override fun equals(other: Any?): Boolean =
+        other is Item && id == other.id && updatedAt == other.updatedAt && title == other.title &&
+            favorite == other.favorite && password == other.password && iconImage.contentEquals(other.iconImage) &&
+            serviceId == other.serviceId && iconEmoji == other.iconEmoji && iconColor == other.iconColor &&
+            categoryId == other.categoryId && notes == other.notes && url == other.url && username == other.username &&
+            recoveryCodes == other.recoveryCodes && serviceKind == other.serviceKind && type == other.type
+
+    override fun hashCode(): Int = id.hashCode() * 31 + updatedAt.hashCode()
+}
 
 /** Categorías con las que empieza la app (se pueden editar o borrar). */
 val DEFAULT_CATEGORIES = listOf(

@@ -200,7 +200,29 @@ La celebración con confeti tiene dos partes: `CelebrationOverlay`, que anima `t
 
 ---
 
-## 9. Ideas para practicar (de fácil a difícil)
+## 9. Versión 1.5: rediseño y contraseñas mejoradas
+
+### 9.1 Sistema de diseño (`ui/theme/Theme.kt` y `ui/components/`)
+- **Tokens:** los colores de claro y oscuro (`colorScheme`), los radios (`Radius.S/M/L`), las formas y la tipografía se definen **una sola vez**. Las pantallas piden `MaterialTheme.colorScheme.surface`, nunca un color fijo. Es el equivalente a las variables CSS.
+- **Componentes reutilizables:** `AppCard`, `CircleIconButton`, `AccentPill`, `OutlinePill`, `SegmentedTabs`, `UnderlineTabs`, `TagChip`, `CollapsibleCard`, `StatBox`, `MiniStat`, `SettingsRow`, `FloatingNavBar`, `AppTopBar` y `ServiceIcon`. Si mañana quieres esquinas más redondas, cambias un número en un solo lugar.
+- **Error que corregimos:** un `Text` sin color usa `LocalContentColor`, que por defecto es **negro**. Antes lo ponía `Scaffold`; al quitarlo, en modo oscuro el texto salía negro sobre negro. Por eso el tema ahora define ese color.
+
+### 9.2 Elevar el estado (*state hoisting*)
+`ItemDetailScreen` conecta con el ViewModel y `ItemDetailContent` solo **recibe datos y avisa con funciones** (`onSave`, `onDelete`). Una pantalla así se puede previsualizar y probar sin base de datos. Es la misma idea que `WelcomeContent` y `CelebrationContent`.
+
+### 9.3 Íconos sin internet
+`ServiceIcon` elige, en orden: tu imagen de la galería, un emoji, la réplica del catálogo (color de la marca + inicial) o un monograma. No se descargan logos: eso exigiría el permiso de INTERNET y le diría a terceros qué cuentas tienes. La imagen se recorta y se reduce a 160 px (`loadIconFromUri`) para que pese pocos KB dentro de la base de datos cifrada.
+
+### 9.4 Historial y revisión de seguridad
+- Al guardar una contraseña **distinta**, `VaultRepository.saveItem` guarda la anterior en `password_history` **dentro de la misma transacción** (`withTransaction`): o se guardan las dos cosas, o ninguna.
+- `PasswordHealth` (código puro, con pruebas) detecta contraseñas **débiles**, **repetidas** (agrupando por contraseña con `groupBy`) y **antiguas** (más de 365 días).
+
+### 9.5 AutoMigration con columnas nuevas
+Room puede agregar columnas solo si cada una tiene un **valor por defecto** (`@ColumnInfo(defaultValue = "")`). Por eso la migración 4 → 5 es automática.
+
+---
+
+## 10. Ideas para practicar (de fácil a difícil)
 
 1. **Fácil:** agrega una categoría por defecto nueva en `DEFAULT_CATEGORIES` (`Entities.kt`).
 2. **Fácil:** cambia los colores del tema en `ui/theme/Theme.kt`.
@@ -208,11 +230,12 @@ La celebración con confeti tiene dos partes: `CelebrationOverlay`, que anima `t
 4. **Medio:** agrega un campo "código 2FA de respaldo" al tipo Contraseña. Tendrás que: agregar la columna en `Item`, subir la `version` de la base de datos y escribir una **migración** de Room.
 5. **Medio:** en Deudas, agrega una pestaña "Vencidas" que muestre solo las que pasaron su fecha límite. Pista: `DebtTab` y el filtro en `DebtsViewModel`.
 6. **Medio:** en Ahorros, agrega un botón para "duplicar" una meta cumplida (por ejemplo, el fondo de emergencia del próximo año).
-7. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
+7. **Medio:** agrega tu servicio favorito al catálogo en `data/Services.kt` (nombre, color, símbolo y dominio).
+8. **Difícil:** bloquear la app tras 5 intentos fallidos durante 1 minuto. ¿Dónde guardarías el contador para que no se reinicie al cerrar la app?
 
 ---
 
-## 10. Cómo compilar
+## 11. Cómo compilar
 
 ```bash
 cd boveda

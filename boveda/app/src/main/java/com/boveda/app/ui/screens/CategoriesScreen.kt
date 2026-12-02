@@ -1,5 +1,13 @@
 package com.boveda.app.ui.screens
 
+import com.boveda.app.ui.components.AppTopBar
+import com.boveda.app.ui.components.CircleIconButton
+import com.boveda.app.ui.components.AccentPill
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,9 +71,9 @@ fun CategoriesScreen(vm: VaultViewModel, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text("Categorías") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
+                navigationIcon = { CircleIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Volver", onBack) },
             )
         },
         floatingActionButton = {

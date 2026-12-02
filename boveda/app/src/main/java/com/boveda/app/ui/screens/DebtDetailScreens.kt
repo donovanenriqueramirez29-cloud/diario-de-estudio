@@ -1,5 +1,13 @@
 package com.boveda.app.ui.screens
 
+import com.boveda.app.ui.components.AppTopBar
+import com.boveda.app.ui.components.CircleIconButton
+import com.boveda.app.ui.components.AccentPill
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -145,10 +153,10 @@ fun DebtEditScreen(vm: DebtsViewModel, debtId: Long, initialDirection: String, o
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(if (original == null) "Nueva deuda" else "Editar deuda") },
-                navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
-                actions = { IconButton(onClick = ::save, enabled = canSave) { Icon(Icons.Default.Check, "Guardar") } },
+                navigationIcon = { CircleIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Volver", onDone) },
+                actions = { AccentPill("Guardar", { if (canSave) save() }, Icons.Outlined.Check) },
             )
         },
     ) { padding ->
@@ -267,12 +275,12 @@ fun DebtDetailScreen(vm: DebtsViewModel, debtId: Long, onEdit: () -> Unit, onBac
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(debt.person) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
+                navigationIcon = { CircleIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Volver", onBack) },
                 actions = {
-                    IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar") }
-                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Borrar") }
+                    CircleIconButton(Icons.Outlined.Edit, "Editar", onEdit)
+                    CircleIconButton(Icons.Outlined.Delete, "Borrar", { confirmDelete = true })
                 },
             )
         },

@@ -1,5 +1,13 @@
 package com.boveda.app.ui.screens
 
+import com.boveda.app.ui.components.AppTopBar
+import com.boveda.app.ui.components.CircleIconButton
+import com.boveda.app.ui.components.AccentPill
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -160,10 +168,10 @@ fun GoalEditScreen(vm: SavingsViewModel, goalId: Long, templateIndex: Int, onDon
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(if (original == null) "Nueva meta" else "Editar meta") },
-                navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
-                actions = { IconButton(onClick = ::save, enabled = canSave) { Icon(Icons.Default.Check, "Guardar") } },
+                navigationIcon = { CircleIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Volver", onDone) },
+                actions = { AccentPill("Guardar", { if (canSave) save() }, Icons.Outlined.Check) },
             )
         },
     ) { padding ->
@@ -331,13 +339,13 @@ fun GoalDetailScreen(vm: SavingsViewModel, goalId: Long, onEdit: () -> Unit, onB
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            AppTopBar(
                 title = { Text(goal.name, maxLines = 1) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Volver") } },
+                navigationIcon = { CircleIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Volver", onBack) },
                 actions = {
-                    IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, "Editar") }
+                    CircleIconButton(Icons.Outlined.Edit, "Editar", onEdit)
                     Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Más") }
+                        CircleIconButton(Icons.Outlined.MoreVert, "Más", { menu = true })
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text(if (goal.archived) "📤  Desarchivar" else "🗄️  Archivar") },

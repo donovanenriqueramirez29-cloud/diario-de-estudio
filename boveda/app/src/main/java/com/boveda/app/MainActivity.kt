@@ -8,17 +8,23 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import com.boveda.app.ui.components.FloatingNavBar
+import com.boveda.app.ui.components.NavItem
+import com.boveda.app.ui.screens.AddSheet
+import com.boveda.app.ui.screens.ItemDetailScreen
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -141,7 +147,7 @@ class MainActivity : FragmentActivity() {
         val userName by savingsVm.settings.userName.collectAsStateWithLifecycle()
         celebration?.let { CelebrationOverlay(it, userName, onDismiss = savingsVm::dismissCelebration) }
 
-        // Barra inferior con las dos secciones. Solo se ve en las pantallas principales.
+        // Barra inferior flotante: solo en las 3 pantallas principales.
         val backStack by nav.currentBackStackEntryAsState()
         val route = backStack?.destination?.route
         fun goTab(tab: String) = nav.navigate(tab) {
@@ -149,45 +155,23 @@ class MainActivity : FragmentActivity() {
             launchSingleTop = true
             restoreState = true
         }
+        // El "+" hace algo distinto según la sección.
+        var addSheet by remember { mutableStateOf(false) }
+        fun onAdd() = when (route) {
+            "savings" -> nav.navigate("goalEdit?id=0&tpl=-1")
+            else -> addSheet = true
+        }
 
-        Scaffold(
-            contentWindowInsets = WindowInsets(0),
-            bottomBar = {
-                if (route == "home" || route == "debts" || route == "savings") {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = route == "home",
-                            onClick = { goTab("home") },
-                            icon = { Icon(Icons.Default.Lock, null) },
-                            label = { Text("Bóveda") },
-                        )
-                        NavigationBarItem(
-                            selected = route == "debts",
-                            onClick = { goTab("debts") },
-                            icon = { Icon(Icons.Default.AccountBalanceWallet, null) },
-                            label = { Text("Deudas") },
-                        )
-                        NavigationBarItem(
-                            selected = route == "savings",
-                            onClick = { goTab("savings") },
-                            icon = { Icon(Icons.Default.Savings, null) },
-                            label = { Text("Ahorros") },
-                        )
-                    }
-                }
-            },
-        ) { outer ->
-        // consumeWindowInsets: la barra inferior ya ocupa el borde de abajo,
-        // así las pantallas internas no le agregan un espacio extra.
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavHost(
             navController = nav,
             startDestination = "home",
-            modifier = Modifier.padding(outer).consumeWindowInsets(outer),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable("home") {
                 HomeScreen(
                     vm = vaultVm,
-                    onOpenItem = { nav.navigate("edit?id=${it.id}&type=${it.type.name}&share=false") },
+                    onOpenItem = { nav.navigate("item/${it.id}") },
                     onAdd = { type -> nav.navigate("edit?id=0&type=${type.name}&share=false") },
                     onCategories = { nav.navigate("categories") },
                     onSettings = { nav.navigate("settings") },
@@ -212,7 +196,18 @@ class MainActivity : FragmentActivity() {
                 )
             }
             composable("categories") { CategoriesScreen(vaultVm, onBack = { nav.popBackStack() }) }
-            composable("settings") { SettingsScreen(vaultVm, onBack = { nav.popBackStack() }) }
+            composable("settings") {
+                SettingsScreen(vaultVm, onBack = { nav.popBackStack() }, onCategories = { nav.navigate("categories") }, onLock = { lockVm.lock() })
+            }
+            composable("item/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments!!.getLong("id")
+                ItemDetailScreen(
+                    vm = vaultVm,
+                    itemId = id,
+                    onEdit = { nav.navigate("edit?id=$id&type=PASSWORD&share=false") },
+                    onBack = { nav.popBackStack() },
+                )
+            }
 
             // ----------------------------------------------------------- Ahorros
             composable("savings") {
@@ -282,6 +277,30 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+
+        if (route == "home" || route == "debts" || route == "savings") {
+            FloatingNavBar(
+                items = listOf(
+                    NavItem("home", Icons.Outlined.Home, "Bóveda"),
+                    NavItem("debts", Icons.Outlined.AccountBalanceWallet, "Deudas"),
+                    NavItem("savings", Icons.Outlined.Savings, "Ahorros"),
+                ),
+                selected = route,
+                onSelect = ::goTab,
+                onAdd = ::onAdd,
+                accentIcon = Icons.Outlined.Lock,
+                accentDescription = "Bloquear bóveda",
+                onAccent = { lockVm.lock() },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            )
         }
+        }
+
+        if (addSheet) AddSheet(
+            debts = route == "debts",
+            onDismiss = { addSheet = false },
+            onItem = { type -> addSheet = false; nav.navigate("edit?id=0&type=${type.name}&share=false") },
+            onDebt = { dir -> addSheet = false; nav.navigate("debtEdit?id=0&dir=${dir.name}") },
+        )
     }
 }

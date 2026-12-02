@@ -49,6 +49,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.EventBusy
+import com.boveda.app.ui.components.AppCard
+import com.boveda.app.ui.components.CircleIconButton
+import com.boveda.app.ui.components.FloatingTopBar
+import com.boveda.app.ui.components.LargeTitle
+import com.boveda.app.ui.components.OutlinePill
+import com.boveda.app.ui.components.PillRow
+import com.boveda.app.ui.components.SearchPill
+import com.boveda.app.ui.components.StatBox
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boveda.app.data.CATEGORY_COLORS
 import com.boveda.app.data.DebtDirection
@@ -118,67 +132,37 @@ fun DebtsScreen(
     val personFilter by vm.personFilter.collectAsStateWithLifecycle()
     var addMenu by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("💰 Deudas", fontWeight = FontWeight.Bold) },
-                actions = { IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Bloquear") } },
-            )
-        },
-        floatingActionButton = {
-            Box {
-                ExtendedFloatingActionButton(
-                    onClick = { addMenu = true },
-                    icon = { Icon(Icons.Default.Add, null) },
-                    text = { Text("Nueva") },
-                )
-                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("🟢  Alguien me debe") },
-                        onClick = { addMenu = false; onAdd(DebtDirection.OWED_TO_ME) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("🔴  Yo le debo a alguien") },
-                        onClick = { addMenu = false; onAdd(DebtDirection.I_OWE) },
-                    )
-                }
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = BottomBarSpace),
+    ) {
+            item {
+                Gap(16)
+                LargeTitle("Deudas", "Quién te debe y a quién le debes")
             }
-        },
-    ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
-        ) {
             item { SummaryCards(summary) }
 
             if (summary.people.isNotEmpty()) {
                 item {
                     Text(
-                        "Balance por persona",
-                        style = MaterialTheme.typography.labelLarge,
+                        "BALANCE POR PERSONA",
+                        style = com.boveda.app.ui.theme.SectionLabelStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp),
+                        modifier = Modifier.padding(start = 28.dp, top = 16.dp),
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(summary.people) { p ->
                             val selected = personFilter != null && DebtsViewModel.samePerson(personFilter!!, p.person)
                             val positive = p.net > 0
-                            FilterChip(
+                            OutlinePill(
+                                "${p.person}  ${if (positive) "+" else "−"}${Money.format(kotlin.math.abs(p.net), p.currency)}",
+                                { vm.personFilter.value = if (selected) null else p.person },
+                                leading = { PersonAvatar(p.person, size = 24) },
                                 selected = selected,
-                                onClick = { vm.personFilter.value = if (selected) null else p.person },
-                                leadingIcon = { PersonAvatar(p.person, size = 22) },
-                                label = {
-                                    Text(
-                                        "${p.person}  ${if (positive) "+" else "−"}${Money.format(kotlin.math.abs(p.net), p.currency)}",
-                                        color = if (positive) OwedToMeColor else IOweColor,
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = (if (positive) OwedToMeColor else IOweColor).copy(alpha = 0.2f),
-                                ),
+                                tint = if (positive) OwedToMeColor else IOweColor,
                             )
                         }
                     }
@@ -186,32 +170,14 @@ fun DebtsScreen(
             }
 
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { vm.query.value = it },
-                    placeholder = { Text("Buscar persona o concepto…") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Default.Clear, "Borrar") }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(DebtTab.entries) { t ->
-                        FilterChip(selected = tab == t, onClick = { vm.tab.value = t }, label = { Text(t.label) })
-                    }
-                }
+                SearchPill(query, { vm.query.value = it }, "Buscar persona o concepto…", Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                PillRow(DebtTab.entries, { it == tab }, { vm.tab.value = it }, { it.label })
                 if (personFilter != null) {
                     Text(
                         "Mostrando solo: $personFilter  (toca su nombre arriba para quitar el filtro)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                 }
             }
@@ -223,46 +189,42 @@ fun DebtsScreen(
                     DebtCard(d, onClick = { onOpenDebt(d.debt.id) })
                 }
             }
+    }
+}
+
+@Composable
+internal fun SummaryCards(summary: DebtSummary) {
+    fun main(m: Map<String, Long>) = m.entries.maxByOrNull { it.value }
+    fun others(m: Map<String, Long>) = m.entries.sortedByDescending { it.value }.drop(1).joinToString(" · ") { Money.format(it.value, it.key) }
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), padding = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AccountBalanceWallet, null, modifier = Modifier.size(26.dp))
+            HGap(12)
+            Text("Resumen", style = MaterialTheme.typography.titleLarge)
         }
-    }
-}
-
-@Composable
-private fun SummaryCards(summary: DebtSummary) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        SummaryCard("Me deben", summary.owedToMe, OwedToMeColor, Modifier.weight(1f))
-        SummaryCard("Debo", summary.iOwe, IOweColor, Modifier.weight(1f))
-    }
-    if (summary.overdueCount > 0) {
-        Text(
-            "⚠️ ${summary.overdueCount} ${if (summary.overdueCount == 1) "deuda vencida" else "deudas vencidas"}",
-            color = IOweColor,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 16.dp),
+        Gap(14)
+        val owed = main(summary.owedToMe)
+        StatBox(
+            Icons.Outlined.ArrowDownward, "Me deben",
+            owed?.let { Money.format(it.value, it.key) } ?: "C$ 0",
+            others(summary.owedToMe).ifEmpty { "Pendiente de cobrar" },
+            Modifier.fillMaxWidth(), valueColor = OwedToMeColor,
         )
-    }
-}
-
-@Composable
-private fun SummaryCard(title: String, totals: Map<String, Long>, color: Color, modifier: Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.onSurface),
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = color)
-            Gap(4)
-            if (totals.isEmpty()) {
-                Text("—", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            } else {
-                totals.entries.sortedByDescending { it.value }.forEach { (currency, cents) ->
-                    Text(Money.format(cents, currency), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-            }
+        Gap(10)
+        val owe = main(summary.iOwe)
+        StatBox(
+            Icons.Outlined.ArrowUpward, "Debo",
+            owe?.let { Money.format(it.value, it.key) } ?: "C$ 0",
+            others(summary.iOwe).ifEmpty { "Pendiente de pagar" },
+            Modifier.fillMaxWidth(), valueColor = IOweColor,
+        )
+        if (summary.overdueCount > 0) {
+            Gap(10)
+            StatBox(
+                Icons.Outlined.EventBusy, "Vencidas", summary.overdueCount.toString(),
+                if (summary.overdueCount == 1) "deuda pasó su fecha límite" else "deudas pasaron su fecha límite",
+                Modifier.fillMaxWidth(), valueColor = IOweColor,
+            )
         }
     }
 }
@@ -270,12 +232,8 @@ private fun SummaryCard(title: String, totals: Map<String, Long>, color: Color, 
 @Composable
 fun DebtCard(d: DebtWithPayments, onClick: () -> Unit) {
     val color = d.debt.direction.color()
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(Modifier.padding(12.dp)) {
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), onClick = onClick, padding = 16.dp) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(d.debt.person)
                 HGap(12)

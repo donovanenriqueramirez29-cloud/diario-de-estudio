@@ -27,12 +27,13 @@ class Converters {
 @Database(
     entities = [
         Category::class, Item::class, Debt::class, DebtPayment::class,
-        SavingsGoal::class, SavingsMovement::class,
+        SavingsGoal::class, SavingsMovement::class, PasswordHistory::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     // 2 -> 3: tablas de deudas.  3 -> 4: tablas de ahorros. Ambas solo agregan tablas.
-    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // 4 -> 5: columnas nuevas en items (con valor por defecto) + tabla de historial.
+    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -40,6 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
     abstract fun debtDao(): DebtDao
     abstract fun savingsDao(): SavingsDao
+    abstract fun passwordHistoryDao(): PasswordHistoryDao
 
     companion object {
         const val FILE_NAME = "boveda.db"

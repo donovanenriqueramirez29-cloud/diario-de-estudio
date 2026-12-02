@@ -10,7 +10,12 @@ import com.boveda.app.VaultState
 import com.boveda.app.data.Category
 import com.boveda.app.data.Item
 import com.boveda.app.data.ItemType
+import com.boveda.app.data.PasswordHealth
+import com.boveda.app.data.PasswordHistory
 import com.boveda.app.data.VaultRepository
+import com.boveda.app.security.PasswordGenerator
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.boveda.app.security.BackupCrypto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -75,7 +80,11 @@ sealed interface Filter {
     data object Favorites : Filter
     data class ByCategory(val categoryId: Long) : Filter
     data class ByType(val type: ItemType) : Filter
+    /** Revisión de seguridad: solo las contraseñas con ese problema. */
+    data class Security(val issue: SecurityIssue) : Filter
 }
+
+enum class SecurityIssue(val label: String) { WEAK("Débiles"), REUSED("Repetidas"), OLD("Antiguas") }
 
 /** Un link que llegó desde "Compartir" de otra app. */
 data class SharedLink(val title: String, val url: String)
@@ -106,14 +115,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { (it as? VaultState.Unlocked)?.repository?.items ?: flowOf(emptyList()) }
         .catch { emit(emptyList()) }
 
+    /** Todos los elementos sin filtrar (para detectar contraseñas repetidas). */
+    val everything: StateFlow<List<Item>> = allItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Revisión de seguridad: débiles, repetidas y antiguas. */
+    val health: StateFlow<PasswordHealth.Report> = allItems
+        .map { PasswordHealth.analyze(it, System.currentTimeMillis(), PasswordGenerator::strength) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PasswordHealth.Report(emptySet(), emptySet(), emptySet()))
+
     /** Lista filtrada por la búsqueda y el filtro, y ordenada según la preferencia. */
-    val items: StateFlow<List<Item>> = combine(allItems, query, filter, settings.sortOrder) { list, q, f, sort ->
+    val items: StateFlow<List<Item>> = combine(allItems, query, filter, settings.sortOrder, health) { list, q, f, sort, h ->
         val filtered = list.filter { item ->
             val matchesFilter = when (f) {
                 Filter.All -> true
                 Filter.Favorites -> item.favorite
                 is Filter.ByCategory -> item.categoryId == f.categoryId
                 is Filter.ByType -> item.type == f.type
+                is Filter.Security -> when (f.issue) {
+                    SecurityIssue.WEAK -> item.id in h.weak
+                    SecurityIssue.REUSED -> item.id in h.reused
+                    SecurityIssue.OLD -> item.id in h.old
+                }
             }
             val text = q.trim()
             val matchesQuery = text.isEmpty() ||
@@ -135,6 +158,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ Elementos
 
     suspend fun getItem(id: Long): Item? = repo?.getItem(id)
+
+    fun observeItem(id: Long): Flow<Item?> =
+        vault.state.flatMapLatest { (it as? VaultState.Unlocked)?.repository?.observeItem(id) ?: flowOf(null) }
+            .catch { emit(null) }
+
+    fun passwordHistory(id: Long): Flow<List<PasswordHistory>> =
+        vault.state.flatMapLatest { (it as? VaultState.Unlocked)?.repository?.passwordHistory(id) ?: flowOf(emptyList()) }
+            .catch { emit(emptyList()) }
 
     fun save(item: Item) = viewModelScope.launch { repo?.saveItem(item) }
 

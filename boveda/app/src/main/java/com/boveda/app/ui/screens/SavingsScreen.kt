@@ -66,6 +66,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import com.boveda.app.ui.components.AppCard
+import com.boveda.app.ui.components.CircleIconButton
+import com.boveda.app.ui.components.FloatingTopBar
+import com.boveda.app.ui.components.LargeTitle
+import com.boveda.app.ui.components.SegmentedTabs
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.boveda.app.SavingsReminder
 import com.boveda.app.data.GOAL_TEMPLATES
@@ -146,49 +154,26 @@ fun SavingsScreen(
     var depositFor by remember { mutableStateOf<GoalWithMovements?>(null) }
     var reminderOn by remember { mutableStateOf(vm.settings.reminderEnabled) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("🐷 Ahorros", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = { showReminder = true }) {
-                        Icon(if (reminderOn) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone, "Recordatorio")
-                    }
-                    IconButton(onClick = onLock) { Icon(Icons.Default.Lock, "Bloquear") }
-                },
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onAdd(-1) },
-                icon = { Icon(Icons.Default.Add, null) },
-                text = { Text("Nueva meta") },
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = BottomBarSpace)) {
+            item {
+                FloatingTopBar(trailing = {
+                    CircleIconButton(
+                        if (reminderOn) Icons.Outlined.NotificationsActive else Icons.Outlined.NotificationsNone,
+                        "Recordatorio", { showReminder = true }, selected = reminderOn,
+                    )
+                })
+                LargeTitle("Ahorros", "Tus metas y lo que llevas guardado")
+            }
             item { SavingsHeader(summary, firstName) }
             if (summary.monthly.any { it.second > 0 }) {
                 item { MonthlyChartCard(summary) }
             }
             item { TipCard() }
             item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(GoalTab.entries) { t ->
-                        val count = when (t) {
-                            GoalTab.ACTIVE -> summary.activeGoals
-                            GoalTab.COMPLETED -> summary.completedGoals
-                            GoalTab.ARCHIVED -> null
-                        }
-                        FilterChip(
-                            selected = tab == t, onClick = { vm.tab.value = t },
-                            label = { Text(if (count != null && count > 0) "${t.label} ($count)" else t.label) },
-                        )
-                    }
-                }
+                SegmentedTabs(
+                    GoalTab.entries.map { it.label }, GoalTab.entries.indexOf(tab), { vm.tab.value = GoalTab.entries[it] },
+                    Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
             }
             if (goals.isEmpty()) {
                 item { SavingsEmptyState(tab, firstName, onTemplate = onAdd) }
@@ -197,7 +182,6 @@ fun SavingsScreen(
                     GoalCard(g, onClick = { onOpenGoal(g.goal.id) }, onQuickAdd = { depositFor = g })
                 }
             }
-        }
     }
 
     depositFor?.let { g ->
@@ -212,14 +196,8 @@ fun SavingsScreen(
 @Composable
 internal fun SavingsHeader(summary: SavingsSummary, firstName: String) {
     val accent = MaterialTheme.colorScheme.primary
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = accent.copy(alpha = 0.12f),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), padding = 20.dp) {
+        Column {
             Text(
                 if (firstName.isNotEmpty()) "$firstName, llevas ahorrado" else "Llevas ahorrado",
                 style = MaterialTheme.typography.labelLarge,
@@ -275,11 +253,8 @@ internal fun MonthlyChartCard(summary: SavingsSummary) {
     val baseline = MaterialTheme.colorScheme.outline
     val max = (data.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), padding = 20.dp) {
+        Column {
             Text("Depositado por mes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             val (month, cents) = data[selected]
             Text(
@@ -345,9 +320,9 @@ internal fun MonthlyChartCard(summary: SavingsSummary) {
 internal fun TipCard() {
     val tip = TIPS[(LocalDate.now().dayOfYear) % TIPS.size]
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp))
-            .padding(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(20.dp))
+            .padding(16.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Text("💡", fontSize = 18.sp)
@@ -360,12 +335,8 @@ internal fun TipCard() {
 fun GoalCard(g: GoalWithMovements, onClick: () -> Unit, onQuickAdd: () -> Unit) {
     val color = goalColor(g.goal.color)
     val (status, statusColor) = goalStatusLine(g)
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        Column(Modifier.padding(14.dp)) {
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), onClick = onClick, padding = 18.dp) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(46.dp).background(color.copy(alpha = 0.22f), CircleShape),
@@ -373,7 +344,7 @@ fun GoalCard(g: GoalWithMovements, onClick: () -> Unit, onQuickAdd: () -> Unit) 
                 ) { Text(g.goal.emoji, fontSize = 22.sp) }
                 HGap(12)
                 Column(Modifier.weight(1f)) {
-                    Text(g.goal.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(g.goal.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (g.hasTarget) "${Money.format(g.balanceCents, g.goal.currency)} de ${Money.format(g.goal.targetCents!!, g.goal.currency)}"
                         else Money.format(g.balanceCents, g.goal.currency),
